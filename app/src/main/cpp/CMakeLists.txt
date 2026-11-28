@@ -19,6 +19,7 @@ add_library(avacraft_native SHARED
     game/game.cpp
     platform/input_queue.cpp
     platform/java_bridge.cpp
+    platform/native_error.cpp
 )
 
 target_include_directories(avacraft_native PRIVATE
