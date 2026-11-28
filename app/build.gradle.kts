@@ -43,6 +43,13 @@ android {
     }
 }
 
+configurations.all {
+    resolutionStrategy.force(
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.8.22",
+        "org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.8.22"
+    )
+}
+
 dependencies {
     implementation("androidx.games:games-activity:2.0.2")
     implementation("androidx.appcompat:appcompat:1.7.0")
