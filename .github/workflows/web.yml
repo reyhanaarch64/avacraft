@@ -1,0 +1,52 @@
+name: Web checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+
+      - name: Check JavaScript and resource pack JSON
+        run: |
+          node --check server.mjs
+          node --check textures/generate-textures.mjs
+          find public/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+          node --input-type=module -e '
+            import { readdir, readFile } from "node:fs/promises";
+            import { join } from "node:path";
+            async function check(directory) {
+              for (const entry of await readdir(directory, { withFileTypes: true })) {
+                const file = join(directory, entry.name);
+                if (entry.isDirectory()) await check(file);
+                else if (entry.name.endsWith(".json")) JSON.parse(await readFile(file, "utf8"));
+              }
+            }
+            await check("public/resource_pack");
+            await check("public/behavior_pack");
+          '
+
+      - name: Smoke test web server
+        run: |
+          npm start > /tmp/avacraft-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:7799/ -o /dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:7799/resource_pack/recipes.json \
+            | node -e 'let s="";process.stdin.on("data",x=>s+=x).on("end",()=>{if(JSON.parse(s).recipes.length===0)process.exit(1)})'

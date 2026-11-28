@@ -1,0 +1,29 @@
+{
+  "format_version": "1.12.0",
+  "minecraft:geometry": [
+    {
+      "description": {
+        "identifier": "geometry.avacraft.chicken",
+        "texture_width": 256,
+        "texture_height": 256,
+        "visible_bounds_width": 1.4,
+        "visible_bounds_height": 1.4,
+        "visible_bounds_offset": [0, 0.65, 0]
+      },
+      "bones": [
+        { "name": "body", "pivot": [0, 7, 0], "cubes": [{ "origin": [-4, 4, -6], "size": [8, 6, 12], "uv": [64, 192] }] },
+        { "name": "head", "pivot": [0, 10, -5], "cubes": [
+          { "origin": [-2.5, 9, -8], "size": [5, 5, 5], "uv": [64, 192] },
+          { "origin": [-1, 8, -9.5], "size": [2, 2, 2], "uv": [160, 192] },
+          { "origin": [-2.25, 11, -8.35], "size": [0.8, 1, 0.35], "uv": [160, 192] },
+          { "origin": [1.45, 11, -8.35], "size": [0.8, 1, 0.35], "uv": [160, 192] },
+          { "origin": [-0.8, 10, -9.2], "size": [1.6, 1.1, 1.4], "uv": [192, 192] }
+        ] },
+        { "name": "left_wing", "pivot": [-4, 8, 0], "cubes": [{ "origin": [-6, 5, -3], "size": [2, 6, 7], "uv": [64, 192] }] },
+        { "name": "right_wing", "pivot": [4, 8, 0], "cubes": [{ "origin": [4, 5, -3], "size": [2, 6, 7], "uv": [64, 192] }] },
+        { "name": "left_leg", "pivot": [-2, 4, 0], "cubes": [{ "origin": [-2.5, 0, -0.5], "size": [1, 4, 1], "uv": [64, 192] }] },
+        { "name": "right_leg", "pivot": [2, 4, 0], "cubes": [{ "origin": [1.5, 0, -0.5], "size": [1, 4, 1], "uv": [64, 192] }] }
+      ]
+    }
+  ]
+}

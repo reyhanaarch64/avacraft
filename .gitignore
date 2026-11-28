@@ -1,6 +1,4 @@
-.gradle/
-.idea/
-local.properties
-build/
-**/build/
-*.iml
+node_modules/
+npm-debug.log*
+.DS_Store
+/public/generated/*.png

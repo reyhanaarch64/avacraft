@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#101820">
+    <title>AVACRAFT</title>
+    <link rel="stylesheet" href="/css/game.css">
+  </head>
+  <body>
+    <main id="game" aria-label="AVACRAFT voxel game">
+      <canvas id="world" class="hidden" aria-label="Game world"></canvas>
+
+      <section id="menu-shell" class="menu-shell">
+        <div class="menu-backdrop"></div>
+        <div class="menu-layout">
+          <header class="menu-brand">
+            <div class="brand-mark">A</div>
+            <div>
+              <p>procedural voxel world</p>
+              <h1>AVACRAFT</h1>
+              <span>build a world of your own</span>
+            </div>
+          </header>
+
+          <section id="home-screen" class="menu-screen">
+            <button id="play-button" class="primary-button" type="button">play</button>
+            <button id="settings-button" class="menu-button" type="button">settings</button>
+            <p class="menu-footnote">worlds are saved on this browser</p>
+          </section>
+
+          <section id="world-screen" class="menu-screen" hidden>
+            <div class="screen-heading">
+              <div>
+                <span class="eyebrow">your saves</span>
+                <h2>play</h2>
+              </div>
+              <button class="text-button" type="button" data-back-home>back</button>
+            </div>
+            <div id="world-list" class="world-list"></div>
+            <form id="new-world-form" class="new-world-form">
+              <h3>create a world</h3>
+              <label>
+                world name
+                <input name="name" maxlength="32" placeholder="my world" autocomplete="off">
+              </label>
+              <label>
+                seed
+                <span class="seed-input">
+                  <input name="seed" maxlength="48" placeholder="random seed" autocomplete="off">
+                  <button id="new-seed" class="text-button" type="button">random</button>
+                </span>
+              </label>
+              <label>
+                game mode
+                <select name="mode">
+                  <option value="survival">survival · gather resources</option>
+                  <option value="creative">creative · blocks without limits</option>
+                </select>
+              </label>
+              <button class="primary-button compact" type="submit">create and play</button>
+            </form>
+          </section>
+
+          <section id="settings-screen" class="menu-screen" hidden>
+            <div class="screen-heading">
+              <div>
+                <span class="eyebrow">game preferences</span>
+                <h2>settings</h2>
+              </div>
+              <button class="text-button" type="button" data-back-home>back</button>
+            </div>
+            <form id="settings-form" class="settings-form">
+              <nav class="settings-categories">
+                <button class="settings-category active" type="button" data-settings-category="graphics">graphics</button>
+                <button class="settings-category" type="button" data-settings-category="controls">controls</button>
+              </nav>
+              <div class="settings-options" data-settings-options="graphics">
+                <label>
+                  graphics
+                  <select name="quality">
+                    <option value="low">low · recommended</option>
+                    <option value="medium">medium</option>
+                    <option value="high">high</option>
+                  </select>
+                  <small>low uses a reduced render resolution for mobile devices</small>
+                </label>
+                <label>
+                  render distance <strong id="distance-value">2 chunks</strong>
+                  <input name="renderDistance" type="range" min="2" max="8" step="1">
+                  <small>higher distances use more memory and gpu time</small>
+                </label>
+                <label>
+                  player camera
+                  <select name="cameraMode">
+                    <option value="first">first-person · hand visible</option>
+                    <option value="third-back">third-person · behind</option>
+                    <option value="third-front">third-person · front</option>
+                  </select>
+                </label>
+                <label class="toggle-row">
+                  <span>soft shadows <small>directional shadow map</small></span>
+                  <input name="shadows" type="checkbox">
+                </label>
+              </div>
+              <div class="settings-options" data-settings-options="controls" hidden>
+                <label>
+                  look sensitivity <strong id="sensitivity-value">1.0×</strong>
+                  <input name="lookSensitivity" type="range" min="0.3" max="2.5" step="0.1">
+                  <small>affects mouse, touch look, and camera drag</small>
+                </label>
+                <label class="toggle-row">
+                  <span>invert vertical look</span>
+                  <input name="invertLook" type="checkbox">
+                </label>
+                <p class="controls-hint">desktop: wasd move, space jump, left-click mine/attack, right-click place, e inventory, 1–9 select slot.</p>
+              </div>
+              <button class="primary-button compact" type="submit">apply settings</button>
+            </form>
+          </section>
+
+          <p id="menu-notice" class="menu-notice" role="status"></p>
+        </div>
+      </section>
+
+      <section id="game-ui" hidden>
+        <header class="topbar">
+          <div class="brand">AVACRAFT</div>
+          <div id="status" class="status">loading world...</div>
+          <div class="survival-status"><div id="health-hearts" class="health-hearts" aria-label="health"></div><span id="hunger">hunger 20/20</span></div>
+          <button id="game-settings-button" class="icon-button" type="button" aria-label="Settings">⚙</button>
+          <button id="inventory-button" class="icon-button inventory-toggle" type="button" aria-label="Inventory">inv</button>
+          <button id="pause-button" class="icon-button" type="button" aria-label="Pause">Ⅱ</button>
+        </header>
+        <div class="crosshair" aria-hidden="true"><i></i><b></b></div>
+        <section id="hotbar" class="hotbar" aria-label="Hotbar"></section>
+        <section id="inventory-panel" class="inventory-panel" hidden>
+          <header><strong>inventory</strong><span>tap a slot to select · press e to close</span></header>
+          <div id="inventory-slots" class="inventory-slots"></div>
+          <button id="crafting-button" class="menu-button compact" type="button">crafting</button>
+          <button id="creative-blocks-button" class="menu-button compact" type="button" hidden>creative block catalog</button>
+          <section id="creative-blocks-panel" class="crafting-panel" hidden>
+            <header><strong>blocks</strong><span>select a hotbar slot first</span></header>
+            <div id="creative-block-list" class="recipe-list"></div>
+          </section>
+          <section id="crafting-panel" class="crafting-panel" hidden>
+            <header><strong>recipes</strong><span id="crafting-station">hand crafting</span></header>
+            <div id="recipe-list" class="recipe-list"></div>
+          </section>
+        </section>
+        <section class="touch-controls" aria-label="Touch controls">
+          <div id="joystick" class="joystick" aria-label="Move">
+            <div class="stick-knob"></div>
+          </div>
+          <div class="action-controls">
+            <button id="jump" class="control-button jump" type="button">jump</button>
+            <button id="place" class="control-button place" type="button">place</button>
+            <button id="mine" class="control-button mine" type="button">mine</button>
+          </div>
+        </section>
+        <aside id="message" class="message" role="status"></aside>
+        <section id="pause-screen" class="pause-screen" hidden>
+          <div class="pause-card">
+            <span class="eyebrow">world paused</span>
+            <h2>take a breath</h2>
+            <button id="resume-button" class="primary-button compact" type="button">resume</button>
+            <button id="save-menu-button" class="menu-button" type="button">save &amp; main menu</button>
+          </div>
+        </section>
+      </section>
+
+      <section id="error-panel" class="error-panel" hidden>
+        <strong>AVACRAFT couldn't start</strong>
+        <pre id="error-text"></pre>
+        <button id="reload" type="button">reload</button>
+      </section>
+      <div id="loading" class="loading hidden" aria-hidden="true">
+        <span class="loading-mark">A</span>
+        <span>generating world</span>
+      </div>
+      <script type="module" src="/js/main.js"></script>
+    </main>
+  </body>
+</html>

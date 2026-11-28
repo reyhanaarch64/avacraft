@@ -1,0 +1,21 @@
+{
+  "format_version": "avacraft:1",
+  "identifier": "avacraft:snake",
+  "name": "snake",
+  "category": "hostile",
+  "model": "snake",
+  "animation": "snake",
+  "attributes": { "health": 10, "speed": 1.8, "damage": 2, "detection_range": 9, "attack_range": 1.25, "attack_cooldown": 1.4 },
+  "ai": {
+    "type": "hunt",
+    "think_interval": [0.4, 1.2],
+    "attack_style": "lunge",
+    "retreat_health_ratio": 0.18
+  },
+  "sounds": { "ambient": "hiss", "hurt": "hiss", "death": "hiss" },
+  "drops": [
+    { "item": "snake_meat", "count": [1, 2] },
+    { "item": "scale", "count": [0, 1] }
+  ],
+  "spawn": { "initial_count": 2, "radius": [10, 18], "max_per_world": 5 }
+}

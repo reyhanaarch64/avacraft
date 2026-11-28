@@ -1,0 +1,20 @@
+{
+  "format_version": "avacraft:1",
+  "identifier": "avacraft:zombie",
+  "name": "zombie",
+  "category": "hostile",
+  "model": "zombie",
+  "animation": "zombie",
+  "attributes": { "health": 20, "speed": 1.05, "damage": 3, "detection_range": 12, "attack_range": 1.55, "attack_cooldown": 1.8 },
+  "ai": {
+    "type": "hunt",
+    "think_interval": [0.65, 1.6],
+    "attack_style": "melee",
+    "retreat_health_ratio": 0
+  },
+  "sounds": { "ambient": "groan", "hurt": "groan", "death": "groan" },
+  "drops": [
+    { "item": "rotten_flesh", "count": [1, 2] }
+  ],
+  "spawn": { "initial_count": 1, "radius": [14, 20], "max_per_world": 4 }
+}

@@ -1,0 +1,21 @@
+{
+  "format_version": "avacraft:1",
+  "identifier": "avacraft:chicken",
+  "name": "chicken",
+  "category": "passive",
+  "model": "chicken",
+  "animation": "chicken",
+  "attributes": { "health": 8, "speed": 1.15, "detection_range": 6 },
+  "ai": {
+    "type": "wander",
+    "think_interval": [1.5, 4.5],
+    "flee_from_player": true,
+    "flee_speed_multiplier": 1.6
+  },
+  "sounds": { "ambient": "cluck", "hurt": "cluck", "death": "cluck" },
+  "drops": [
+    { "item": "raw_chicken", "count": [1, 2] },
+    { "item": "feather", "count": [0, 2] }
+  ],
+  "spawn": { "initial_count": 3, "radius": [5, 12], "max_per_world": 8 }
+}

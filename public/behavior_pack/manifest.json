@@ -1,0 +1,8 @@
+{
+  "format_version": "avacraft:1",
+  "entities": [
+    "chicken",
+    "snake",
+    "zombie"
+  ]
+}

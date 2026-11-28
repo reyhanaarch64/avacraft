@@ -1,0 +1,23 @@
+{
+  "format_version": "avacraft:1",
+  "blocks": "blocks.json",
+  "items": "items.json",
+  "recipes": "recipes.json",
+  "textures": {
+    "terrain": "textures/terrain.png"
+  },
+  "entities": {
+    "chicken": {
+      "model": "models/chicken.geo.json",
+      "animation": "animation/chicken.json"
+    },
+    "snake": {
+      "model": "models/snake.geo.json",
+      "animation": "animation/snake.json"
+    },
+    "zombie": {
+      "model": "models/zombie.geo.json",
+      "animation": "animation/zombie.json"
+    }
+  }
+}

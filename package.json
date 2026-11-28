@@ -1,0 +1,9 @@
+{
+  "name": "avacraft",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "generate:textures": "node textures/generate-textures.mjs",
+    "start": "node server.mjs"
+  }
+}
