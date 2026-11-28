@@ -9,6 +9,10 @@ import rh.avacraft.id.platform.JavaBridge;
 public final class MainActivity extends GameActivity {
     private final JavaBridge javaBridge = new JavaBridge();
 
+    static {
+        System.loadLibrary("avacraft_native");
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

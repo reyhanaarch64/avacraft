@@ -1,4 +1,4 @@
-#include <android_native_app_glue.h>
+#include <game-activity/native_app_glue/android_native_app_glue.h>
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -83,6 +83,10 @@ bool create_egl(AppState& state, android_app* app)
     glEnable(GL_CULL_FACE);
     glCullFace(GL_BACK);
 
+    state.renderer->initialize();
+    state.renderer->rebuild_dirty_chunks(state.game->world());
+    state.game->clear_mesh_dirty();
+
     const int width = ANativeWindow_getWidth(app->window);
     const int height = ANativeWindow_getHeight(app->window);
     state.renderer->resize(width, height);
@@ -98,6 +102,9 @@ bool create_egl(AppState& state, android_app* app)
 void destroy_egl(AppState& state)
 {
     if (state.display != EGL_NO_DISPLAY) {
+        if (state.renderer != nullptr) {
+            state.renderer->release_gl_resources();
+        }
         eglMakeCurrent(
             state.display,
             EGL_NO_SURFACE,
@@ -204,7 +211,7 @@ extern "C" void android_main(android_app* app)
             ANativeWindow_getHeight(app->window) : 1;
         state.game->update(clamped_delta, input, width, height);
 
-        if (state.game->meshes_dirty()) {
+        if (state.surface != EGL_NO_SURFACE && state.game->meshes_dirty()) {
             state.renderer->rebuild_dirty_chunks(state.game->world());
             state.game->clear_mesh_dirty();
         }

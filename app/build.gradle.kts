@@ -7,6 +7,10 @@ android {
     compileSdk = 35
     ndkVersion = "26.3.11579264"
 
+    buildFeatures {
+        prefab = true
+    }
+
     defaultConfig {
         applicationId = "rh.avacraft.id"
         minSdk = 21

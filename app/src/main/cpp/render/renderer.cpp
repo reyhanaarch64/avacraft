@@ -67,15 +67,26 @@ uint32_t compile_shader(uint32_t type, const char* source)
 
 }
 
-Renderer::Renderer()
-{
-    create_program();
-}
+Renderer::Renderer() = default;
 
 Renderer::~Renderer()
 {
+    release_gl_resources();
+}
+
+void Renderer::initialize()
+{
+    if (m_program == 0) {
+        create_program();
+    }
+}
+
+void Renderer::release_gl_resources()
+{
+    m_meshes.clear();
     if (m_program != 0) {
         glDeleteProgram(m_program);
+        m_program = 0;
     }
 }
 

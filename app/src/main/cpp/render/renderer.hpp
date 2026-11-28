@@ -27,6 +27,8 @@ public:
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;
 
+    void initialize();
+    void release_gl_resources();
     void resize(int width, int height);
     void rebuild_dirty_chunks(avacraft::world::World& world);
     void draw(avacraft::world::World& world,
