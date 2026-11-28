@@ -5,13 +5,13 @@
 
 namespace avacraft::platform {
 
-void InputQueue::handle_motion(AInputEvent* event, int screen_width, int screen_height)
+void InputQueue::handle_motion(
+    const GameActivityMotionEvent& event,
+    int screen_width,
+    int screen_height
+)
 {
-    if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) {
-        return;
-    }
-    const int32_t action = AMotionEvent_getAction(event);
-    const int32_t action_mask = action & AMOTION_EVENT_ACTION_MASK;
+    const int32_t action_mask = event.action & AMOTION_EVENT_ACTION_MASK;
 
     if (action_mask == AMOTION_EVENT_ACTION_UP ||
         action_mask == AMOTION_EVENT_ACTION_POINTER_UP) {
@@ -22,22 +22,33 @@ void InputQueue::handle_motion(AInputEvent* event, int screen_width, int screen_
         m_state.move_y = 0.0f;
         m_state.look_x = 0.0f;
         m_state.look_y = 0.0f;
+        const int32_t pointer_index =
+            (event.action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >>
+            AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT;
+        if (pointer_index >= 0 &&
+            static_cast<uint32_t>(pointer_index) < event.pointerCount) {
+            m_pointer_positions.erase(event.pointers[pointer_index].id);
+        }
         return;
     }
 
-    const size_t pointer_count = static_cast<size_t>(AMotionEvent_getPointerCount(event));
+    const uint32_t pointer_count = event.pointerCount;
     TouchFrame frame;
-    for (size_t index = 0; index < pointer_count; ++index) {
-        const float x = AMotionEvent_getX(event, static_cast<size_t>(index));
-        const float y = AMotionEvent_getY(event, static_cast<size_t>(index));
+    std::lock_guard<std::mutex> lock(m_mutex);
+    for (uint32_t index = 0; index < pointer_count; ++index) {
+        const GameActivityPointerAxes& pointer = event.pointers[index];
+        const float x = pointer.rawX;
+        const float y = pointer.rawY;
         if (x < screen_width * 0.5f) {
             frame.move_x = std::clamp((x - screen_width * 0.20f) / (screen_width * 0.12f), -1.0f, 1.0f);
             frame.move_y = std::clamp((screen_height * 0.72f - y) / (screen_height * 0.12f), -1.0f, 1.0f);
         } else {
-            const float delta_x = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_X, index);
-            const float delta_y = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, index);
-            frame.look_x = (delta_x - screen_width * 0.70f) * 0.004f;
-            frame.look_y = (delta_y - screen_height * 0.50f) * 0.004f;
+            const auto previous = m_pointer_positions.find(pointer.id);
+            if (action_mask == AMOTION_EVENT_ACTION_MOVE &&
+                previous != m_pointer_positions.end()) {
+                frame.look_x += (x - previous->second.x) * 0.004f;
+                frame.look_y += (y - previous->second.y) * 0.004f;
+            }
             if (x > screen_width * 0.82f && y > screen_height * 0.70f) {
                 frame.jump = true;
             } else if (action_mask == AMOTION_EVENT_ACTION_DOWN ||
@@ -47,9 +58,9 @@ void InputQueue::handle_motion(AInputEvent* event, int screen_width, int screen_
                 frame.mine = true;
             }
         }
+        m_pointer_positions[pointer.id] = {x, y, 0.0f};
     }
 
-    std::lock_guard<std::mutex> lock(m_mutex);
     m_state.move_x = frame.move_x;
     m_state.move_y = frame.move_y;
     m_state.look_x = frame.look_x;

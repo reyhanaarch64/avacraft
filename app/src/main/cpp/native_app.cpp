@@ -150,22 +150,6 @@ void handle_app_command(android_app* app, int32_t command)
     }
 }
 
-int32_t handle_input_event(android_app* app, AInputEvent* event)
-{
-    auto* state = static_cast<AppState*>(app->userData);
-    if (state == nullptr || app->window == nullptr) {
-        return 0;
-    }
-    if (AInputEvent_getType(event) != AINPUT_EVENT_TYPE_MOTION) {
-        return 0;
-    }
-    state->input.handle_motion(
-        event,
-        ANativeWindow_getWidth(app->window),
-        ANativeWindow_getHeight(app->window));
-    return 1;
-}
-
 }
 
 extern "C" void android_main(android_app* app)
@@ -175,7 +159,6 @@ extern "C" void android_main(android_app* app)
     state.renderer = std::make_unique<avacraft::render::Renderer>();
     app->userData = &state;
     app->onAppCmd = handle_app_command;
-    app->onInputEvent = handle_input_event;
 
     timespec previous{};
     clock_gettime(CLOCK_MONOTONIC, &previous);
@@ -195,6 +178,23 @@ extern "C" void android_main(android_app* app)
             source->process(app, source);
         }
 
+        avacraft::platform::TouchFrame input;
+        android_input_buffer* input_buffer = android_app_swap_input_buffers(app);
+        if (input_buffer != nullptr) {
+            const int width = app->window != nullptr ?
+                ANativeWindow_getWidth(app->window) : 1;
+            const int height = app->window != nullptr ?
+                ANativeWindow_getHeight(app->window) : 1;
+            for (uint64_t index = 0; index < input_buffer->motionEventsCount; ++index) {
+                state.input.handle_motion(
+                    *input_buffer->motionEvents[index],
+                    width,
+                    height);
+            }
+            android_app_clear_motion_events(input_buffer);
+            android_app_clear_key_events(input_buffer);
+        }
+
         timespec now{};
         clock_gettime(CLOCK_MONOTONIC, &now);
         const float delta_seconds = static_cast<float>(
@@ -204,12 +204,12 @@ extern "C" void android_main(android_app* app)
 
         const float clamped_delta = delta_seconds > 0.05f ? 0.05f :
             (delta_seconds > 0.0f ? delta_seconds : 0.016f);
-        const avacraft::platform::TouchFrame input = state.input.consume();
+        const avacraft::platform::TouchFrame consumed_input = state.input.consume();
         const int width = app->window != nullptr ?
             ANativeWindow_getWidth(app->window) : 1;
         const int height = app->window != nullptr ?
             ANativeWindow_getHeight(app->window) : 1;
-        state.game->update(clamped_delta, input, width, height);
+        state.game->update(clamped_delta, consumed_input, width, height);
 
         if (state.surface != EGL_NO_SURFACE && state.game->meshes_dirty()) {
             state.renderer->rebuild_dirty_chunks(state.game->world());
