@@ -1,0 +1,21 @@
+{
+  "list": [
+    {
+      "name": "walk",
+      "loop": true,
+      "length_seconds": 1.0,
+      "bones": {
+        "arm_left": [
+          {"time": 0.0, "rotation": [45, 0, 0], "position": [0, 0, 0]},
+          {"time": 0.5, "rotation": [-45, 0, 0], "position": [0, 0, 0]},
+          {"time": 1.0, "rotation": [45, 0, 0], "position": [0, 0, 0]}
+        ],
+        "arm_right": [
+          {"time": 0.0, "rotation": [-45, 0, 0], "position": [0, 0, 0]},
+          {"time": 0.5, "rotation": [45, 0, 0], "position": [0, 0, 0]},
+          {"time": 1.0, "rotation": [-45, 0, 0], "position": [0, 0, 0]}
+        ]
+      }
+    }
+  ]
+}

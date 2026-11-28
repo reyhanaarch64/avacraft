@@ -1,0 +1,9 @@
+{
+  "name": "item_drop",
+  "texture": "entity/item_drop",
+  "bones": [
+    {"name": "item", "pivot": [0, 0, 0], "rotation": [45, 45, 0], "cubes": [
+      {"origin": [-2, -2, -2], "size": [4, 4, 4], "uv": [0, 0]}
+    ], "children": []}
+  ]
+}
