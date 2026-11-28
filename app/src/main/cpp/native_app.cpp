@@ -178,7 +178,6 @@ extern "C" void android_main(android_app* app)
             source->process(app, source);
         }
 
-        avacraft::platform::TouchFrame input;
         android_input_buffer* input_buffer = android_app_swap_input_buffers(app);
         if (input_buffer != nullptr) {
             const int width = app->window != nullptr ?
