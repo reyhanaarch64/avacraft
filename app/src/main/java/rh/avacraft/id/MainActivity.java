@@ -9,13 +9,7 @@ import rh.avacraft.id.platform.NativeErrorBridge;
 public final class MainActivity extends GameActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        try {
-            super.onCreate(savedInstanceState);
-        } catch (RuntimeException | LinkageError error) {
-            NativeErrorBridge.reportJavaError(this, "native engine startup failed", error);
-            finish();
-            return;
-        }
+        super.onCreate(savedInstanceState);
         NativeErrorBridge.registerActivity(this);
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_FULLSCREEN
