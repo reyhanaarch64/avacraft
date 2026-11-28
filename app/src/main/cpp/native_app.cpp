@@ -187,7 +187,7 @@ extern "C" void android_main(android_app* app)
                 ANativeWindow_getHeight(app->window) : 1;
             for (uint64_t index = 0; index < input_buffer->motionEventsCount; ++index) {
                 state.input.handle_motion(
-                    *input_buffer->motionEvents[index],
+                    input_buffer->motionEvents[index],
                     width,
                     height);
             }
