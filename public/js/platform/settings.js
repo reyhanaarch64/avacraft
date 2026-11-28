@@ -19,7 +19,9 @@ export function loadSettings() {
     return { ...DEFAULT_SETTINGS };
   }
   return {
-    quality: ["low", "medium", "high"].includes(parsed.quality) ? parsed.quality : DEFAULT_SETTINGS.quality,
+    quality: ["low", "medium", "high", "realistic"].includes(parsed.quality)
+      ? parsed.quality
+      : DEFAULT_SETTINGS.quality,
     renderDistance: [2, 3, 4, 5, 6, 7, 8].includes(Number(parsed.renderDistance))
       ? Number(parsed.renderDistance)
       : DEFAULT_SETTINGS.renderDistance,

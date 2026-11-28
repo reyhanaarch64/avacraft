@@ -7,11 +7,21 @@ import { WorldStorage } from "./platform/storage.js";
 import { Renderer } from "./render/renderer.js";
 import { HUD } from "./ui/hud.js";
 import { Menu } from "./ui/menu.js";
+import { hydrateMaterialIcons } from "./ui/material-icons.js";
+import { downloadGameAssets, fetchAsset, requestAssetPersistence } from "./platform/asset-cache.js";
 
+hydrateMaterialIcons();
 const hud = new HUD();
+const assetLoading = document.querySelector("#asset-loading");
+const assetStatus = document.querySelector("#asset-status");
+const assetProgressBar = document.querySelector("#asset-progress-bar");
+const assetProgressLabel = document.querySelector("#asset-progress-label");
+const assetMessage = document.querySelector("#asset-loading small");
+document.querySelector("#asset-retry").addEventListener("click", () => window.location.reload());
 const canvas = document.querySelector("#world");
 const menuShell = document.querySelector("#menu-shell");
 const gameUI = document.querySelector("#game-ui");
+const installButton = document.querySelector("#install-button");
 let settings;
 let packs;
 let renderer;
@@ -20,6 +30,25 @@ let menu;
 let input;
 let activeGame = null;
 const sounds = new SoundSystem();
+let installPrompt = null;
+
+window.addEventListener("beforeinstallprompt", (event) => {
+  event.preventDefault();
+  installPrompt = event;
+  installButton.hidden = false;
+});
+window.addEventListener("appinstalled", () => {
+  installPrompt = null;
+  installButton.hidden = true;
+});
+installButton.addEventListener("click", async () => {
+  if (!installPrompt) return;
+  const prompt = installPrompt;
+  installPrompt = null;
+  installButton.hidden = true;
+  await prompt.prompt();
+  await prompt.userChoice;
+});
 
 function refreshInventory() {
   if (!activeGame || !packs) return;
@@ -65,14 +94,36 @@ async function returnToMenu() {
 
 try {
   settings = loadSettings();
-  packs = await loadPacks();
+  if ("serviceWorker" in navigator && window.isSecureContext) {
+    try {
+      await navigator.serviceWorker.register("/service-worker.js");
+      await navigator.serviceWorker.ready;
+    } catch (error) {
+      console.error("couldn't register offline app support", error);
+    }
+  }
+  const persistentStorage = await requestAssetPersistence();
+  await downloadGameAssets(({ completed, total, path }) => {
+    const percent = total ? Math.floor(completed / total * 100) : 0;
+    assetStatus.textContent = "Mengunduh sumber daya permainan...";
+    assetProgressBar.style.width = `${percent}%`;
+    assetProgressLabel.textContent = `${percent}% (${completed}/${total})`;
+    assetMessage.textContent = path ? path.split("/").at(-1) : "Menyiapkan daftar sumber daya...";
+  });
+  assetStatus.textContent = "Mempersiapkan permainan...";
+  assetMessage.textContent = persistentStorage
+    ? "Sumber daya tersimpan di IndexedDB dan penyimpanan persisten aktif untuk mode offline."
+    : "Sumber daya tersimpan di IndexedDB untuk offline. Browser mungkin menghapusnya saat ruang penyimpanan menipis.";
+  assetProgressBar.style.width = "100%";
+  assetProgressLabel.textContent = "100%";
+  packs = await loadPacks(fetchAsset);
+  hud.setTextureTiles(packs.blocks.texture_tiles);
   document.addEventListener("pointerdown", () => {
     sounds.unlock().catch((error) => hud.showError(error));
   }, { once: true });
   renderer = new Renderer(canvas, settings);
-  await renderer.loadAssets(packs.resources.textures.terrain.startsWith("/")
-    ? packs.resources.textures.terrain
-    : `/resource_pack/${packs.resources.textures.terrain}`);
+  const textureDirectory = `/resource_pack/${packs.resources.textures.tiles}`;
+  await renderer.loadAssets(textureDirectory, packs.blocks.texture_tiles, fetchAsset);
   storage = new WorldStorage();
   await storage.listWorlds();
   menu = new Menu(storage, settings, {
@@ -90,6 +141,10 @@ try {
     hotbar: document.querySelector("#hotbar"),
     joystick: document.querySelector("#joystick"),
     mine: document.querySelector("#mine"),
+    attack: document.querySelector("#attack"),
+    fly: [...document.querySelectorAll("#fly-button")],
+    interact: document.querySelector("#interact-button"),
+    use: document.querySelector("#use-button"),
     place: document.querySelector("#place"),
     jump: document.querySelector("#jump"),
   }, (index) => {
@@ -97,6 +152,7 @@ try {
     if (activeGame) hud.renderHotbar(activeGame.player, packs.items);
   });
   input.setSettings(settings);
+  assetLoading.hidden = true;
 
   const inventoryPanel = document.querySelector("#inventory-panel");
   const craftingPanel = document.querySelector("#crafting-panel");
@@ -126,14 +182,22 @@ try {
     creativeBlocksPanel.hidden = true;
     refreshInventory();
   });
+  document.querySelector("#crafting-launch").addEventListener("click", () => {
+    inventoryPanel.hidden = false;
+    craftingPanel.hidden = false;
+    creativeBlocksPanel.hidden = true;
+    refreshInventory();
+  });
   document.querySelector("#creative-blocks-button").addEventListener("click", () => {
     creativeBlocksPanel.hidden = !creativeBlocksPanel.hidden;
     craftingPanel.hidden = true;
   });
   document.querySelector("#creative-block-list").addEventListener("click", (event) => {
     const blockButton = event.target.closest("[data-creative-block]");
-    if (!blockButton || !activeGame) return;
-    activeGame.player.selectCreativeBlock(Number(blockButton.dataset.creativeBlock));
+    const itemButton = event.target.closest("[data-creative-item]");
+    if (!activeGame || (!blockButton && !itemButton)) return;
+    if (blockButton) activeGame.player.selectCreativeBlock(Number(blockButton.dataset.creativeBlock));
+    else activeGame.player.selectCreativeItem(itemButton.dataset.creativeItem);
     refreshInventory();
   });
   document.querySelector("#recipe-list").addEventListener("click", (event) => {
@@ -204,10 +268,18 @@ try {
           settings,
           activeGame.mobs.mobs,
           packs.entities,
+          activeGame.fragments,
+          activeGame.targetBlock,
         );
-        hud.update(activeGame.player, activeGame.world, dt, packs);
+        hud.update(activeGame.player, activeGame.world, dt, packs, activeGame.dayTime,
+          activeGame.worldDay, activeGame.targetBlock);
       } catch (error) {
-        hud.showError(error);
+        assetLoading.hidden = false;
+        assetStatus.textContent = "Gagal memuat sumber daya";
+        assetMessage.textContent = error instanceof Error ? error.message : String(error);
+        assetProgressLabel.textContent = "Unduhan belum selesai";
+        document.querySelector("#asset-retry").hidden = false;
+        console.error(error);
       }
     }
     requestAnimationFrame(frame);

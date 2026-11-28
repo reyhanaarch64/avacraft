@@ -1,0 +1,13 @@
+{
+  "format_version": "avacraft:1",
+  "identifier": "avacraft:sheep",
+  "name": "sheep",
+  "category": "passive",
+  "model": "sheep",
+  "animation": "sheep",
+  "attributes": { "health": 10, "speed": 1, "detection_range": 7, "jump_height": 1.1 },
+  "ai": { "type": "wander", "think_interval": [1.5, 4], "flee_from_player": true, "flee_speed_multiplier": 1.55 },
+  "sounds": { "ambient": "bleat", "hurt": "bleat", "death": "bleat" },
+  "drops": [{ "item": "wool", "count": [1, 2] }],
+  "spawn": { "initial_count": 2, "radius": [7, 16], "max_per_world": 7 }
+}

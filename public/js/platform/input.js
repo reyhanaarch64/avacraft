@@ -8,8 +8,12 @@ export class Input {
     this.moveY = 0;
     this.lookX = 0;
     this.lookY = 0;
+    this.flightToggle = false;
     this.mine = false;
+    this.attack = false;
     this.jump = false;
+    this.use = false;
+    this.interaction = false;
     this.place = false;
     this.lookPointer = null;
     this.lastPointer = null;
@@ -34,11 +38,18 @@ export class Input {
       lookSensitivity: this.lookSensitivity,
       invertLook: this.invertLook,
       mine: this.mine || this.keys.has("KeyF"),
+      attack: this.attack || this.keys.has("KeyR"),
       jump: this.jump || this.keys.has("Space"),
+      sneak: this.keys.has("ShiftLeft") || this.keys.has("ShiftRight"),
+      use: this.use || this.keys.has("KeyC"),
+      interact: this.interaction,
+      toggleFlight: this.flightToggle,
       place: this.place,
     };
     this.lookX = 0;
     this.lookY = 0;
+    this.flightToggle = false;
+    this.interaction = false;
     this.place = false;
     const length = Math.hypot(frame.moveX, frame.moveY);
     if (length > 1) {
@@ -54,8 +65,12 @@ export class Input {
     this.moveY = 0;
     this.lookX = 0;
     this.lookY = 0;
+    this.flightToggle = false;
     this.mine = false;
+    this.attack = false;
     this.jump = false;
+    this.use = false;
+    this.interaction = false;
     this.place = false;
     this.lookPointer = null;
     this.lastPointer = null;
@@ -65,6 +80,8 @@ export class Input {
 
   #attach(elements) {
     window.addEventListener("keydown", (event) => {
+      if (event.code === "KeyV" && !this.keys.has(event.code)) this.flightToggle = true;
+      if (event.code === "KeyG" && !this.keys.has(event.code)) this.interaction = true;
       this.keys.add(event.code);
       if (event.code.startsWith("Digit")) {
         const slot = Number(event.code.slice(5)) - 1;
@@ -78,7 +95,11 @@ export class Input {
     window.addEventListener("blur", () => {
       this.keys.clear();
       this.mine = false;
+      this.attack = false;
       this.jump = false;
+      this.use = false;
+      this.interaction = false;
+      this.flightToggle = false;
       this.moveX = 0;
       this.moveY = 0;
     });
@@ -135,7 +156,19 @@ export class Input {
     this.joystick.addEventListener("pointercancel", endStick);
 
     this.#bindHold(elements.mine, (value) => { this.mine = value; });
+    this.#bindHold(elements.attack, (value) => { this.attack = value; });
     this.#bindHold(elements.jump, (value) => { this.jump = value; });
+    this.#bindHold(elements.use, (value) => { this.use = value; });
+    for (const element of elements.fly) {
+      element.addEventListener("click", (event) => {
+        event.preventDefault();
+        this.flightToggle = true;
+      });
+    }
+    elements.interact.addEventListener("click", (event) => {
+      event.preventDefault();
+      this.interaction = true;
+    });
     elements.place.addEventListener("pointerdown", (event) => {
       event.preventDefault();
       this.place = true;

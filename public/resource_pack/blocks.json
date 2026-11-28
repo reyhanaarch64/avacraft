@@ -38,6 +38,9 @@
     { "id": 34, "name": "spruce_log", "pattern": "bark", "color": [0.36, 0.25, 0.14] },
     { "id": 35, "name": "spruce_leaves", "pattern": "leaves", "color": [0.16, 0.39, 0.23] },
     { "id": 36, "name": "sandstone", "pattern": "sand", "color": [0.77, 0.69, 0.49] },
+    { "id": 37, "name": "acacia_bark", "pattern": "acacia-bark", "color": [0.47, 0.3, 0.18] },
+    { "id": 38, "name": "acacia_leaves", "pattern": "leaves", "color": [0.38, 0.52, 0.2] },
+    { "id": 39, "name": "jungle_bark", "pattern": "bark", "color": [0.38, 0.25, 0.13] },
     { "id": 40, "name": "grass_side", "pattern": "grass-side", "color": [0.34, 0.56, 0.23] },
     { "id": 41, "name": "grass_top", "pattern": "grass-top", "color": [0.35, 0.68, 0.24] },
     { "id": 42, "name": "oak_bark", "pattern": "bark", "color": [0.39, 0.24, 0.11] },
@@ -55,7 +58,13 @@
     { "id": 54, "name": "chicken_beak", "pattern": "beak", "color": [0.95, 0.49, 0.08] },
     { "id": 55, "name": "snake_eye", "pattern": "snake-eye", "color": [0.87, 0.72, 0.16] },
     { "id": 56, "name": "zombie_eye", "pattern": "zombie-eye", "color": [0.77, 0.12, 0.1] },
-    { "id": 57, "name": "zombie_skin", "pattern": "zombie-skin", "color": [0.28, 0.54, 0.37] }
+    { "id": 57, "name": "zombie_skin", "pattern": "zombie-skin", "color": [0.28, 0.54, 0.37] },
+    { "id": 58, "name": "zombie_shirt", "pattern": "zombie-shirt", "color": [0.2, 0.38, 0.22] },
+    { "id": 59, "name": "zombie_pants", "pattern": "zombie-pants", "color": [0.18, 0.25, 0.36] },
+    { "id": 60, "name": "bird_feathers", "pattern": "feathers", "color": [0.88, 0.82, 0.62] },
+    { "id": 61, "name": "cow_hide", "pattern": "cow-hide", "color": [0.84, 0.79, 0.67] },
+    { "id": 62, "name": "sheep_wool", "pattern": "wool-fleece", "color": [0.87, 0.84, 0.74] },
+    { "id": 63, "name": "door_wood", "pattern": "wood", "color": [0.52, 0.32, 0.15] }
   ],
   "blocks": [
     { "id": 0, "name": "air", "solid": false, "transparent": true, "hardness": 0, "texture": 0 },
@@ -94,6 +103,20 @@
     { "id": 33, "name": "birch leaves", "solid": true, "transparent": true, "cutout": true, "hardness": 0.2, "texture": 33 },
     { "id": 34, "name": "spruce log", "solid": true, "hardness": 2.8, "texture": 34, "preferred_tool": "axe", "textures": { "top": 43, "side": 45, "bottom": 43 } },
     { "id": 35, "name": "spruce leaves", "solid": true, "transparent": true, "cutout": true, "hardness": 0.2, "texture": 35 },
-    { "id": 36, "name": "sandstone", "solid": true, "hardness": 0.8, "texture": 36 }
+    { "id": 36, "name": "sandstone", "solid": true, "hardness": 0.8, "texture": 36 },
+    { "id": 37, "name": "acacia log", "solid": true, "hardness": 2.8, "texture": 37, "preferred_tool": "axe", "textures": { "top": 43, "side": 37, "bottom": 43 } },
+    { "id": 38, "name": "acacia leaves", "solid": true, "transparent": true, "cutout": true, "hardness": 0.2, "texture": 38 },
+    { "id": 39, "name": "jungle log", "solid": true, "hardness": 2.8, "texture": 39, "preferred_tool": "axe", "textures": { "top": 43, "side": 39, "bottom": 43 } },
+    { "id": 40, "name": "jungle leaves", "solid": true, "transparent": true, "cutout": true, "hardness": 0.2, "texture": 35 },
+    { "id": 41, "name": "oak door", "solid": true, "hardness": 2, "texture": 9, "model_texture": 9, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 46, "door_open": false, "drops": [{ "type": "block", "id": 41, "count": 1 }] },
+    { "id": 42, "name": "birch door", "solid": true, "hardness": 2, "texture": 44, "model_texture": 44, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 47, "door_open": false, "drops": [{ "type": "block", "id": 42, "count": 1 }] },
+    { "id": 43, "name": "spruce door", "solid": true, "hardness": 2, "texture": 45, "model_texture": 45, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 48, "door_open": false, "drops": [{ "type": "block", "id": 43, "count": 1 }] },
+    { "id": 44, "name": "acacia door", "solid": true, "hardness": 2, "texture": 37, "model_texture": 37, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 49, "door_open": false, "drops": [{ "type": "block", "id": 44, "count": 1 }] },
+    { "id": 45, "name": "jungle door", "solid": true, "hardness": 2, "texture": 39, "model_texture": 39, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 50, "door_open": false, "drops": [{ "type": "block", "id": 45, "count": 1 }] },
+    { "id": 46, "name": "open oak door", "solid": false, "transparent": true, "targetable": true, "hardness": 2, "texture": 9, "model_texture": 9, "model_rotation": 90, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 41, "door_open": true, "drops": [{ "type": "block", "id": 41, "count": 1 }] },
+    { "id": 47, "name": "open birch door", "solid": false, "transparent": true, "targetable": true, "hardness": 2, "texture": 44, "model_texture": 44, "model_rotation": 90, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 42, "door_open": true, "drops": [{ "type": "block", "id": 42, "count": 1 }] },
+    { "id": 48, "name": "open spruce door", "solid": false, "transparent": true, "targetable": true, "hardness": 2, "texture": 45, "model_texture": 45, "model_rotation": 90, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 43, "door_open": true, "drops": [{ "type": "block", "id": 43, "count": 1 }] },
+    { "id": 49, "name": "open acacia door", "solid": false, "transparent": true, "targetable": true, "hardness": 2, "texture": 37, "model_texture": 37, "model_rotation": 90, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 44, "door_open": true, "drops": [{ "type": "block", "id": 44, "count": 1 }] },
+    { "id": 50, "name": "open jungle door", "solid": false, "transparent": true, "targetable": true, "hardness": 2, "texture": 39, "model_texture": 39, "model_rotation": 90, "model": "models/blocks/wooden_door.geo.json", "door": true, "door_pair": 45, "door_open": true, "drops": [{ "type": "block", "id": 45, "count": 1 }] }
   ]
 }

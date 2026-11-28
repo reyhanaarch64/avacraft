@@ -8,11 +8,17 @@ export class HUD {
     this.hotbar = document.querySelector("#hotbar");
     this.healthHearts = document.querySelector("#health-hearts");
     this.hunger = document.querySelector("#hunger");
+    this.gameTime = document.querySelector("#game-time");
     this.inventorySlots = document.querySelector("#inventory-slots");
     this.recipeList = document.querySelector("#recipe-list");
     this.creativeBlockButton = document.querySelector("#creative-blocks-button");
     this.creativeBlockList = document.querySelector("#creative-block-list");
     this.craftingStation = document.querySelector("#crafting-station");
+    this.craftingGrid = document.querySelector("#crafting-grid");
+    this.craftingResult = document.querySelector("#crafting-result");
+    this.useProgress = document.querySelector("#use-progress");
+    this.mineProgress = document.querySelector("#mine-progress");
+    this.crosshair = document.querySelector(".crosshair");
     this.loading = document.querySelector("#loading");
     this.messageElement = document.querySelector("#message");
     this.errorPanel = document.querySelector("#error-panel");
@@ -20,8 +26,13 @@ export class HUD {
     this.messageTimer = 0;
     this.statusTimer = 0;
     this.initialWorldLoad = false;
+    this.textureNames = new Map();
     this.#buildSlots();
     this.#buildHearts();
+  }
+
+  setTextureTiles(tiles) {
+    this.textureNames = new Map(tiles.map((tile) => [tile.id, tile.name]));
   }
 
   beginWorldLoad() {
@@ -36,7 +47,10 @@ export class HUD {
     this.loading.setAttribute("aria-hidden", "true");
   }
 
-  update(player, world, dt, packs) {
+  update(player, world, dt, packs, dayTime = 0, worldDay = 1, targetBlock = null) {
+    this.crosshair.classList.toggle("targeted", targetBlock !== null);
+    this.mineProgress.hidden = !targetBlock || targetBlock.progress <= 0;
+    this.mineProgress.style.setProperty("--mine-progress", `${Math.round((targetBlock?.progress ?? 0) * 100)}%`);
     this.statusTimer += dt;
     if (this.statusTimer >= 0.25) {
       this.statusTimer = 0;
@@ -45,10 +59,17 @@ export class HUD {
         world.getBlock(Math.floor(x), Math.floor(y - 1.55), Math.floor(z)) === Block.WATER;
       const depth = inWater ? ` · water ${world.getWaterDepth(x, z)} deep` : "";
       this.status.textContent =
-        `${Math.floor(x)}, ${Math.floor(y)}, ${Math.floor(z)} · ${player.mode}${depth}`;
-      this.hunger.textContent = player.mode === "creative" ? "creative" : `hunger ${Math.ceil(player.hunger)}/20`;
+        `${Math.floor(x)}, ${Math.floor(y)}, ${Math.floor(z)} · ${player.mode}${player.flying ? " · flying" : ""}${depth}`;
+      this.hunger.textContent = player.mode === "creative" ? "creative" :
+        `food ${Math.ceil(player.hunger)}/20 · water ${Math.ceil(player.thirst)}/20`;
+      const minutes = Math.floor(((6 + dayTime / (Math.PI * 2) * 24) % 24) * 60);
+      this.gameTime.textContent =
+        `day ${worldDay} · ${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
       this.#renderHearts(player);
       this.renderHotbar(player, packs.items);
+      const flyButton = document.querySelector("#fly-button");
+      flyButton.hidden = player.mode !== "creative";
+      flyButton.classList.toggle("active", player.flying);
     }
     if (this.initialWorldLoad && world.pendingChunks === 0 && world.dirtyChunks.size === 0) {
       this.initialWorldLoad = false;
@@ -65,7 +86,7 @@ export class HUD {
     for (let index = 0; index < 9; index += 1) {
       const element = this.hotbar.querySelector(`[data-slot="${index}"]`);
       const slot = player.slots[index];
-      this.#renderSlot(element, slot, items);
+      this.#renderSlot(element, slot, items, player.mode === "creative");
       element.classList.toggle("selected", index === player.selectedSlot);
       element.setAttribute("aria-label", `${index + 1}: ${this.#slotName(slot, items)}`);
     }
@@ -78,8 +99,8 @@ export class HUD {
       button.className = "inventory-slot";
       button.type = "button";
       button.dataset.slot = String(index);
-      button.innerHTML = `<span class="slot-swatch"></span><span class="slot-name"></span><span class="slot-count"></span>`;
-      this.#renderSlot(button, player.slots[index], packs.items);
+      button.innerHTML = `<span class="slot-swatch"><span class="preview-cube"><i class="preview-face top"></i><i class="preview-face left"></i><i class="preview-face right"></i></span><i class="slot-item-icon"></i></span><span class="slot-name"></span><span class="slot-count"></span>`;
+      this.#renderSlot(button, player.slots[index], packs.items, player.mode === "creative");
       button.classList.toggle("selected", index === player.selectedSlot);
       button.setAttribute("aria-label", `${index + 1}: ${this.#slotName(player.slots[index], packs.items)}`);
       fragment.append(button);
@@ -89,13 +110,23 @@ export class HUD {
     this.creativeBlockButton.hidden = player.mode !== "creative";
     const creativeBlocks = document.createDocumentFragment();
     for (const block of packs.blocks.blocks) {
-      if (block.id === 0) continue;
+      if (block.id === 0 || block.door_open === true) continue;
       const button = document.createElement("button");
       button.className = "recipe-entry";
       button.type = "button";
       button.dataset.creativeBlock = String(block.id);
       button.textContent = block.name;
       creativeBlocks.append(button);
+    }
+    if (player.mode === "creative") {
+      for (const [id, item] of Object.entries(packs.items)) {
+        const button = document.createElement("button");
+        button.className = "recipe-entry";
+        button.type = "button";
+        button.dataset.creativeItem = id;
+        button.textContent = item.name;
+        creativeBlocks.append(button);
+      }
     }
     this.creativeBlockList.replaceChildren(creativeBlocks);
 
@@ -122,6 +153,37 @@ export class HUD {
       recipes.append(button);
     }
     this.recipeList.replaceChildren(recipes);
+    const suggested = packs.recipes.find((recipe) => canCraft(recipe));
+    const gridSlots = Array.from({ length: 9 }, () => null);
+    if (suggested) {
+      let slot = 0;
+      for (const ingredient of suggested.ingredients) {
+        for (let count = 0; count < ingredient.count && slot < gridSlots.length; count += 1) {
+          gridSlots[slot] = ingredient;
+          slot += 1;
+        }
+      }
+    }
+    const cells = gridSlots.map((ingredient) => {
+      const cell = document.createElement("span");
+      cell.className = "crafting-cell";
+      if (ingredient) {
+        cell.style.backgroundImage = this.#resourceTexture(ingredient, packs);
+        cell.title = this.#resourceName(ingredient, packs);
+      }
+      return cell;
+    });
+    this.craftingGrid.replaceChildren(...cells);
+    this.craftingResult.style.backgroundImage = suggested
+      ? this.#resourceTexture(suggested.output, packs) : "none";
+    this.craftingResult.textContent = suggested ? `×${suggested.output.count}` : "";
+    this.craftingResult.title = suggested ? this.#resourceName(suggested.output, packs) : "no craftable recipe";
+  }
+
+  setUseProgress(progress) {
+    if (!this.useProgress) return;
+    this.useProgress.hidden = progress <= 0;
+    this.useProgress.style.setProperty("--use-progress", `${Math.round(progress * 100)}%`);
   }
 
   showMessage(text, duration = 1.5) {
@@ -136,14 +198,16 @@ export class HUD {
     this.cancelWorldLoad();
   }
 
-  #renderSlot(element, slot, items) {
+  #renderSlot(element, slot, items, creative = false) {
     const swatch = element.querySelector(".slot-swatch");
+    const cube = swatch.querySelector(".preview-cube");
+    const itemIcon = swatch.querySelector(".slot-item-icon");
     const nameElement = element.querySelector(".slot-name");
     const countElement = element.querySelector(".slot-count");
     if (!slot) {
       element.classList.add("empty");
-      swatch.style.backgroundImage = "none";
-      swatch.style.backgroundColor = "transparent";
+      cube.hidden = true;
+      itemIcon.hidden = true;
       nameElement.textContent = "";
       countElement.textContent = "";
       return;
@@ -157,19 +221,27 @@ export class HUD {
       tile = block.texture ?? slot.id;
       swatch.style.backgroundColor =
         `rgb(${block.color.map((value) => Math.round(value * 255)).join(",")})`;
+      cube.hidden = false;
+      itemIcon.hidden = true;
+      const topTile = block.textures?.top ?? tile;
+      const sideTile = block.textures?.side ?? tile;
+      for (const [face, faceTile] of [["top", topTile], ["left", sideTile], ["right", sideTile]]) {
+        const element = cube.querySelector(`.preview-face.${face}`);
+        const textureName = this.textureNames.get(faceTile);
+        element.style.backgroundImage = textureName
+          ? `url("/resource_pack/textures/blocks/${encodeURIComponent(textureName)}.png")`
+          : "none";
+      }
     } else {
       const item = items[slot.id];
       name = item?.name ?? slot.id;
-      tile = item?.icon_tile ?? 1;
-      swatch.style.backgroundColor = "transparent";
+      itemIcon.hidden = false;
+      cube.hidden = true;
+      itemIcon.style.backgroundImage =
+        `url("/resource_pack/${item?.texture ?? `items/${encodeURIComponent(slot.id)}.png`}")`;
     }
-    const column = tile % 8;
-    const row = Math.floor(tile / 8);
-    swatch.style.backgroundImage = "url(/resource_pack/textures/terrain.png)";
-    swatch.style.backgroundSize = "800% 800%";
-    swatch.style.backgroundPosition = `${(column / 7) * 100}% ${(row / 7) * 100}%`;
     nameElement.textContent = name;
-    countElement.textContent = slot.count > 1 ? String(slot.count) :
+    countElement.textContent = creative ? "∞" : slot.count > 1 ? String(slot.count) :
       slot.durability ? `${Math.ceil(slot.durability /
         (items[slot.id]?.tool?.durability ?? items[slot.id]?.weapon?.durability ?? 1) * 100)}%` : "";
   }
@@ -185,6 +257,19 @@ export class HUD {
       : packs.items[resource.id]?.name ?? resource.id;
   }
 
+  #resourceTexture(resource, packs) {
+    if (resource.type === "block") {
+      const block = packs.blocks.blocks.find((entry) => entry.id === resource.id);
+      const tile = block?.textures?.top ?? block?.texture ?? resource.id;
+      const name = this.textureNames.get(tile);
+      return name
+        ? `url("/resource_pack/textures/blocks/${encodeURIComponent(name)}.png")`
+        : "none";
+    }
+    const item = packs.items[resource.id];
+    return `url("/resource_pack/${item?.texture ?? `items/${encodeURIComponent(resource.id)}.png`}")`;
+  }
+
   #buildSlots() {
     this.hotbar.replaceChildren();
     for (let index = 0; index < 9; index += 1) {
@@ -192,7 +277,7 @@ export class HUD {
       button.className = "slot empty";
       button.type = "button";
       button.dataset.slot = String(index);
-      button.innerHTML = `<span class="slot-swatch"></span><span class="slot-name"></span><span class="slot-count"></span>`;
+      button.innerHTML = `<span class="slot-swatch"><span class="preview-cube"><i class="preview-face top"></i><i class="preview-face left"></i><i class="preview-face right"></i></span><i class="slot-item-icon"></i></span><span class="slot-name"></span><span class="slot-count"></span>`;
       this.hotbar.append(button);
     }
   }

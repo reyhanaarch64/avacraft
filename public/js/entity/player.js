@@ -18,11 +18,14 @@ export class Player {
     this.yaw = 0;
     this.pitch = 0;
     this.grounded = false;
+    this.flying = false;
     this.maxHealth = 20;
     this.health = 20;
     this.hunger = 20;
     this.damageCooldown = 0;
     this.hungerTimer = 0;
+    this.thirst = 20;
+    this.thirstTimer = 0;
     this.starvationTimer = 0;
     this.selectedSlot = 0;
 
@@ -35,6 +38,8 @@ export class Player {
       this.pitch = Number.isFinite(savedState.pitch) ? clamp(savedState.pitch, -1.48, 1.48) : 0;
       this.health = Number.isFinite(savedState.health) ? clamp(savedState.health, 0, this.maxHealth) : this.maxHealth;
       this.hunger = Number.isFinite(savedState.hunger) ? clamp(savedState.hunger, 0, 20) : 20;
+      this.thirst = Number.isFinite(savedState.thirst) ? clamp(savedState.thirst, 0, 20) : 20;
+      this.flying = this.mode === "creative" && savedState.flying === true;
       if (Array.isArray(savedState.slots)) {
         this.slots = Array.from({ length: MAX_SLOTS }, (_, index) =>
           this.#sanitizeSlot(savedState.slots[index]));
@@ -83,6 +88,8 @@ export class Player {
       slots: this.slots.map((slot) => slot ? { ...slot } : null),
       health: this.health,
       hunger: this.hunger,
+      thirst: this.thirst,
+      flying: this.flying,
     };
   }
 
@@ -112,6 +119,11 @@ export class Player {
       } else {
         this.starvationTimer = 0;
       }
+      this.thirstTimer += dt;
+      if (this.thirstTimer >= 5) {
+        this.thirstTimer %= 5;
+        this.thirst = Math.max(0, this.thirst - 0.08);
+      }
     }
     if (this.health <= 0) {
       this.health = this.maxHealth;
@@ -123,6 +135,28 @@ export class Player {
     this.yaw += input.lookX * 0.003 * (input.lookSensitivity ?? 1);
     const lookDirection = input.invertLook ? 1 : -1;
     this.pitch = clamp(this.pitch + input.lookY * 0.003 * (input.lookSensitivity ?? 1) * lookDirection, -1.48, 1.48);
+    if (this.mode === "creative" && input.toggleFlight) this.flying = !this.flying;
+    if (this.mode === "creative" && this.flying) {
+      const forwardX = Math.sin(this.yaw);
+      const forwardZ = -Math.cos(this.yaw);
+      const rightX = Math.cos(this.yaw);
+      const rightZ = Math.sin(this.yaw);
+      let moveX = forwardX * input.moveY + rightX * input.moveX;
+      let moveZ = forwardZ * input.moveY + rightZ * input.moveX;
+      const moveLength = Math.hypot(moveX, moveZ);
+      if (moveLength > 1) {
+        moveX /= moveLength;
+        moveZ /= moveLength;
+      }
+      const vertical = (input.jump ? 1 : 0) - (input.sneak ? 1 : 0);
+      this.position.x += moveX * 9 * dt;
+      this.position.z += moveZ * 9 * dt;
+      this.position.y += vertical * 8 * dt;
+      this.velocityY = 0;
+      this.grounded = false;
+      return;
+    }
+    if (this.mode !== "creative") this.flying = false;
     const swimming = this.#isSwimming(world);
     if (input.jump && (this.grounded || swimming)) {
       this.velocityY = swimming ? 4.5 : 8.2;
@@ -196,6 +230,19 @@ export class Player {
     return true;
   }
 
+  selectCreativeItem(id) {
+    const item = this.itemDefinitions[id];
+    if (this.mode !== "creative" || !item) return false;
+    const durability = item.tool?.durability ?? item.weapon?.durability;
+    this.slots[this.selectedSlot] = {
+      type: "item",
+      id,
+      count: 64,
+      ...(durability ? { durability } : {}),
+    };
+    return true;
+  }
+
   canAddResource(type, id, count) {
     if (!Number.isInteger(count) || count < 0) return false;
     if (count === 0 || this.mode === "creative") return true;
@@ -223,11 +270,13 @@ export class Player {
   }
 
   hasResource(type, id, count) {
+    if (this.mode === "creative") return true;
     return this.slots.reduce((total, slot) =>
       total + (slot?.type === type && slot.id === id ? slot.count : 0), 0) >= count;
   }
 
   removeResource(type, id, count) {
+    if (this.mode === "creative") return true;
     if (!this.hasResource(type, id, count)) return false;
     for (let index = this.slots.length - 1; index >= 0 && count > 0; index -= 1) {
       const slot = this.slots[index];
@@ -242,11 +291,16 @@ export class Player {
 
   eatItem(id) {
     const item = this.itemDefinitions[id];
-    if (!item || !Number.isFinite(item.food) || item.food <= 0 ||
+    const hasUsefulEffect = (item?.food > 0 && this.hunger < 20) ||
+      (item?.thirst > 0 && this.thirst < 20) ||
+      (item?.healing > 0 && this.health < this.maxHealth);
+    if (!item || (!Number.isFinite(item.food) && !Number.isFinite(item.thirst)) ||
+        (item.food ?? 0) <= 0 && (item.thirst ?? 0) <= 0 ||
         !this.hasResource("item", id, 1) ||
-        (this.mode !== "creative" && this.hunger >= 20 && this.health >= this.maxHealth)) return false;
-    this.removeResource("item", id, 1);
-    this.hunger = Math.min(20, this.hunger + item.food);
+        (this.mode !== "creative" && !hasUsefulEffect)) return false;
+    if (this.mode !== "creative") this.removeResource("item", id, 1);
+    this.hunger = Math.min(20, this.hunger + (item.food ?? 0));
+    this.thirst = Math.min(20, this.thirst + (item.thirst ?? 0));
     this.health = Math.min(this.maxHealth, this.health + Math.max(0, item.healing ?? 0));
     return true;
   }
@@ -296,6 +350,7 @@ export class Player {
   }
 
   damageSelectedTool() {
+    if (this.mode === "creative") return false;
     const item = this.getSelectedItem();
     const slot = this.slots[this.selectedSlot];
     const maxDurability = item?.tool?.durability ?? item?.weapon?.durability;

@@ -4,12 +4,25 @@
   "items": "items.json",
   "recipes": "recipes.json",
   "textures": {
-    "terrain": "textures/terrain.png"
+    "terrain": "textures/terrain.png",
+    "tiles": "textures/blocks"
   },
   "entities": {
     "chicken": {
       "model": "models/chicken.geo.json",
       "animation": "animation/chicken.json"
+    },
+    "bird": {
+      "model": "models/bird.geo.json",
+      "animation": "animation/bird.json"
+    },
+    "cow": {
+      "model": "models/cow.geo.json",
+      "animation": "animation/cow.json"
+    },
+    "sheep": {
+      "model": "models/sheep.geo.json",
+      "animation": "animation/sheep.json"
     },
     "snake": {
       "model": "models/snake.geo.json",

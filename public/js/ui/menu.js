@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS } from "../platform/settings.js";
+import { materialIcon } from "./material-icons.js";
 
 export class Menu {
   constructor(storage, settings, callbacks) {
@@ -12,6 +13,7 @@ export class Menu {
     this.worldForm = document.querySelector("#new-world-form");
     this.settingsForm = document.querySelector("#settings-form");
     this.notice = document.querySelector("#menu-notice");
+    this.createWorldButton = document.querySelector("#create-world-button");
     this.settingsReturnToGame = false;
     this.settingsForm.elements.renderDistance.addEventListener("input", () => this.#updateRangeLabel());
     this.settingsForm.elements.lookSensitivity.addEventListener("input", () => this.#updateSensitivityLabel());
@@ -20,6 +22,10 @@ export class Menu {
     });
 
     document.querySelector("#play-button").addEventListener("click", () => this.showWorlds());
+    this.createWorldButton.addEventListener("click", () => {
+      this.worldForm.hidden = false;
+      this.worldForm.elements.name.focus();
+    });
     document.querySelector("#settings-button").addEventListener("click", () => this.showSettings());
     document.querySelectorAll("[data-back-home]").forEach((button) => {
       button.addEventListener("click", () => {
@@ -67,6 +73,7 @@ export class Menu {
 
   async showWorlds() {
     this.#show(this.worldScreen);
+    this.worldForm.hidden = true;
     this.notice.textContent = "";
     this.worldList.replaceChildren();
     try {
@@ -74,7 +81,7 @@ export class Menu {
       if (worlds.length === 0) {
         const empty = document.createElement("p");
         empty.className = "empty-worlds";
-        empty.textContent = "no saved worlds yet — make one below";
+        empty.textContent = "no saved worlds yet";
         this.worldList.append(empty);
         return;
       }
@@ -95,7 +102,8 @@ export class Menu {
         const remove = document.createElement("button");
         remove.className = "world-delete";
         remove.type = "button";
-        remove.textContent = "delete";
+        remove.innerHTML = materialIcon("delete");
+        remove.title = "Delete world";
         remove.setAttribute("aria-label", `delete ${world.name}`);
         remove.addEventListener("click", () => this.#run(async () => {
           if (!window.confirm(`delete world "${world.name}" and its saved data?`)) return;

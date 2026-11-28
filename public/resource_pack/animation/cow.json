@@ -1,0 +1,25 @@
+{
+  "format_version": "avacraft:1",
+  "states": {
+    "idle": {
+      "bones": {
+        "head": { "rotation": { "axis": "x", "amplitude": 0.08, "frequency": 1.2, "phase": 0 } }
+      }
+    },
+    "walk": {
+      "bones": {
+        "front_left_leg": { "rotation": { "axis": "x", "amplitude": 0.38, "frequency": 5, "phase": 0 } },
+        "back_right_leg": { "rotation": { "axis": "x", "amplitude": 0.38, "frequency": 5, "phase": 0 } },
+        "front_right_leg": { "rotation": { "axis": "x", "amplitude": 0.38, "frequency": 5, "phase": 3.14 } },
+        "back_left_leg": { "rotation": { "axis": "x", "amplitude": 0.38, "frequency": 5, "phase": 3.14 } },
+        "head": { "rotation": { "axis": "x", "amplitude": 0.05, "frequency": 5, "phase": 1.5 } }
+      }
+    },
+    "jump": {
+      "bones": {
+        "front_left_leg": { "rotation": { "axis": "x", "amplitude": 0.58, "frequency": 2, "phase": 0 } },
+        "front_right_leg": { "rotation": { "axis": "x", "amplitude": 0.58, "frequency": 2, "phase": 0 } }
+      }
+    }
+  }
+}

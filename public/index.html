@@ -4,6 +4,9 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="theme-color" content="#101820">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="/icons/icon-192.png">
     <title>AVACRAFT</title>
     <link rel="stylesheet" href="/css/game.css">
   </head>
@@ -26,6 +29,7 @@
           <section id="home-screen" class="menu-screen">
             <button id="play-button" class="primary-button" type="button">play</button>
             <button id="settings-button" class="menu-button" type="button">settings</button>
+            <button id="install-button" class="menu-button install-button" type="button" hidden>install app</button>
             <p class="menu-footnote">worlds are saved on this browser</p>
           </section>
 
@@ -37,8 +41,9 @@
               </div>
               <button class="text-button" type="button" data-back-home>back</button>
             </div>
+            <button id="create-world-button" class="primary-button compact" type="button">create world</button>
             <div id="world-list" class="world-list"></div>
-            <form id="new-world-form" class="new-world-form">
+            <form id="new-world-form" class="new-world-form" hidden>
               <h3>create a world</h3>
               <label>
                 world name
@@ -82,8 +87,9 @@
                     <option value="low">low · recommended</option>
                     <option value="medium">medium</option>
                     <option value="high">high</option>
+                    <option value="realistic">realistic · high detail (heavy)</option>
                   </select>
-                  <small>low uses a reduced render resolution for mobile devices</small>
+                  <small>realistic adds animated foliage, detailed water and soft shadows; not recommended for mobile</small>
                 </label>
                 <label>
                   render distance <strong id="distance-value">2 chunks</strong>
@@ -99,7 +105,7 @@
                   </select>
                 </label>
                 <label class="toggle-row">
-                  <span>soft shadows <small>directional shadow map</small></span>
+                  <span>soft shadows <small>enabled automatically in realistic mode</small></span>
                   <input name="shadows" type="checkbox">
                 </label>
               </div>
@@ -113,7 +119,7 @@
                   <span>invert vertical look</span>
                   <input name="invertLook" type="checkbox">
                 </label>
-                <p class="controls-hint">desktop: wasd move, space jump, left-click mine/attack, right-click place, e inventory, 1–9 select slot.</p>
+                <p class="controls-hint">desktop: wasd move, space jump, left-click or f mine, r attack, right-click place, g interact with doors, c eat or drink, v fly in creative, e inventory, 1–9 select slot.</p>
               </div>
               <button class="primary-button compact" type="submit">apply settings</button>
             </form>
@@ -127,13 +133,19 @@
         <header class="topbar">
           <div class="brand">AVACRAFT</div>
           <div id="status" class="status">loading world...</div>
+          <div id="game-time" class="game-time" aria-label="World time">day 1 · 08:00</div>
           <div class="survival-status"><div id="health-hearts" class="health-hearts" aria-label="health"></div><span id="hunger">hunger 20/20</span></div>
-          <button id="game-settings-button" class="icon-button" type="button" aria-label="Settings">⚙</button>
-          <button id="inventory-button" class="icon-button inventory-toggle" type="button" aria-label="Inventory">inv</button>
-          <button id="pause-button" class="icon-button" type="button" aria-label="Pause">Ⅱ</button>
+          <button id="fly-button" class="icon-button game-fly" type="button" aria-label="Toggle creative flight" title="Toggle flight (V)" hidden><span data-material-icon="fly"></span></button>
+          <button id="interact-button" class="icon-button" type="button" aria-label="Open or close door" title="Open or close door (G)"><span data-material-icon="door"></span></button>
+          <button id="crafting-launch" class="icon-button" type="button" aria-label="Crafting"><span data-material-icon="hammer"></span></button>
+          <button id="game-settings-button" class="icon-button" type="button" aria-label="Settings"><span data-material-icon="settings"></span></button>
+          <button id="inventory-button" class="icon-button inventory-toggle" type="button" aria-label="Inventory"><span data-material-icon="inventory"></span></button>
+          <button id="pause-button" class="icon-button" type="button" aria-label="Pause"><span data-material-icon="pause"></span></button>
         </header>
         <div class="crosshair" aria-hidden="true"><i></i><b></b></div>
+        <div id="mine-progress" class="mine-progress" hidden><span></span></div>
         <section id="hotbar" class="hotbar" aria-label="Hotbar"></section>
+        <div id="use-progress" class="use-progress" hidden><span></span></div>
         <section id="inventory-panel" class="inventory-panel" hidden>
           <header><strong>inventory</strong><span>tap a slot to select · press e to close</span></header>
           <div id="inventory-slots" class="inventory-slots"></div>
@@ -145,6 +157,11 @@
           </section>
           <section id="crafting-panel" class="crafting-panel" hidden>
             <header><strong>recipes</strong><span id="crafting-station">hand crafting</span></header>
+            <div class="crafting-workbench" aria-label="3 by 3 crafting grid">
+              <div id="crafting-grid" class="crafting-grid"></div>
+              <span class="crafting-arrow">→</span>
+              <div id="crafting-result" class="crafting-result"></div>
+            </div>
             <div id="recipe-list" class="recipe-list"></div>
           </section>
         </section>
@@ -153,9 +170,11 @@
             <div class="stick-knob"></div>
           </div>
           <div class="action-controls">
-            <button id="jump" class="control-button jump" type="button">jump</button>
-            <button id="place" class="control-button place" type="button">place</button>
-            <button id="mine" class="control-button mine" type="button">mine</button>
+            <button id="jump" class="control-button jump" type="button" aria-label="Jump" title="Jump"><span data-material-icon="jump"></span></button>
+            <button id="place" class="control-button place" type="button" aria-label="Place block or eat" title="Place"><span data-material-icon="place"></span></button>
+            <button id="mine" class="control-button mine" type="button" aria-label="Mine block" title="Mine"><span data-material-icon="pickaxe"></span></button>
+            <button id="attack" class="control-button attack" type="button" aria-label="Attack mob" title="Attack"><span data-material-icon="sword"></span></button>
+            <button id="use-button" class="control-button use" type="button" aria-label="Eat or drink" title="Eat or drink"><span data-material-icon="food"></span></button>
           </div>
         </section>
         <aside id="message" class="message" role="status"></aside>
@@ -178,6 +197,17 @@
         <span class="loading-mark">A</span>
         <span>generating world</span>
       </div>
+      <section id="asset-loading" class="asset-loading" aria-live="polite">
+        <div class="asset-loading-card">
+          <div class="brand-mark">A</div>
+          <h1>AVACRAFT</h1>
+          <strong id="asset-status">Menyiapkan sumber daya...</strong>
+          <div class="asset-progress-track"><span id="asset-progress-bar"></span></div>
+          <span id="asset-progress-label">0%</span>
+          <small>Sumber daya yang sudah diunduh disimpan di perangkat agar bisa digunakan offline.</small>
+          <button id="asset-retry" class="primary-button compact" type="button" hidden>Muat ulang</button>
+        </div>
+      </section>
       <script type="module" src="/js/main.js"></script>
     </main>
   </body>

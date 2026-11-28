@@ -120,14 +120,21 @@ export class WorldStorage {
     const transaction = database.transaction(["worlds", "edits"], "readwrite");
     transaction.objectStore("worlds").delete(worldId);
     const index = transaction.objectStore("edits").index("worldId");
-    const cursorRequest = index.openKeyCursor(IDBKeyRange.only(worldId));
-    cursorRequest.onsuccess = () => {
-      const cursor = cursorRequest.result;
-      if (!cursor) return;
-      cursor.delete();
-      cursor.continue();
-    };
-    await transactionComplete(transaction);
+    const cursorRequest = index.openCursor(IDBKeyRange.only(worldId));
+    const editsDeleted = new Promise((resolve, reject) => {
+      cursorRequest.onerror = () => reject(cursorRequest.error ?? new Error("couldn't find saved world edits"));
+      cursorRequest.onsuccess = () => {
+        const cursor = cursorRequest.result;
+        if (!cursor) {
+          resolve();
+          return;
+        }
+        const deletion = cursor.delete();
+        deletion.onerror = () => reject(deletion.error ?? new Error("couldn't delete saved world edit"));
+        cursor.continue();
+      };
+    });
+    await Promise.all([transactionComplete(transaction), editsDeleted]);
   }
 
   async #open() {

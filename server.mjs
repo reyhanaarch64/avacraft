@@ -1,5 +1,5 @@
 import { createReadStream } from "node:fs";
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { createServer } from "node:http";
 import { extname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -8,6 +8,7 @@ import { generateTextureAtlas } from "./textures/generate-textures.mjs";
 const directory = fileURLToPath(new URL("./public/", import.meta.url));
 const root = resolve(directory);
 const terrainTexture = resolve(root, "resource_pack/textures/terrain.png");
+const blockTextureDirectory = resolve(root, "resource_pack/textures/blocks");
 const port = Number.parseInt(process.env.PORT ?? "7799", 10);
 const host = process.env.HOST ?? "0.0.0.0";
 const contentTypes = new Map([
@@ -18,6 +19,7 @@ const contentTypes = new Map([
   [".json", "application/json; charset=utf-8"],
   [".png", "image/png"],
   [".svg", "image/svg+xml"],
+  [".webmanifest", "application/manifest+json"],
 ]);
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -25,19 +27,37 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 
 let textureGeneration;
-async function ensureTextureAtlas() {
-  try {
-    await stat(terrainTexture);
-    return;
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
+let textureAssetsReady = false;
+async function ensureTextureAtlas(force = false) {
+  if (textureAssetsReady && !force) return;
+  const blocks = JSON.parse(await readFile(resolve(root, "resource_pack/blocks.json"), "utf8"));
+  const items = JSON.parse(await readFile(resolve(root, "resource_pack/items.json"), "utf8"));
+  const requiredFiles = [
+    terrainTexture,
+    ...blocks.texture_tiles.map((tile) =>
+      resolve(blockTextureDirectory, `${String(tile.name).replace(/[^a-z0-9_-]/gi, "_")}.png`)),
+    resolve(root, "icons/icon-192.png"),
+    resolve(root, "icons/icon-512.png"),
+    ...Object.keys(items.items).map((id) => resolve(root, `items/${id}.png`)),
+  ];
+  const missing = await Promise.all(requiredFiles.map(async (file) => {
+    try {
+      await stat(file);
+      return false;
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      return true;
+    }
+  }));
+  if (missing.some(Boolean)) {
+    if (!textureGeneration) textureGeneration = generateTextureAtlas();
+    try {
+      await textureGeneration;
+    } finally {
+      textureGeneration = undefined;
+    }
   }
-  if (!textureGeneration) textureGeneration = generateTextureAtlas();
-  try {
-    await textureGeneration;
-  } finally {
-    textureGeneration = undefined;
-  }
+  textureAssetsReady = true;
 }
 
 function sendText(response, status, message) {
@@ -68,14 +88,21 @@ async function handleRequest(request, response) {
     pathname = "/index.html";
   }
 
-  if (resolve(root, `.${pathname}`) === terrainTexture) {
-    await ensureTextureAtlas();
-  }
-
   const file = resolve(root, `.${pathname}`);
   if (file !== root && !file.startsWith(`${root}${sep}`)) {
     sendText(response, 403, "forbidden");
     return;
+  }
+  if (file === terrainTexture ||
+      pathname.startsWith("/resource_pack/textures/blocks/") ||
+      pathname.startsWith("/resource_pack/items/") ||
+      pathname.startsWith("/icons/")) {
+    try {
+      await stat(file);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      await ensureTextureAtlas(true);
+    }
   }
 
   try {

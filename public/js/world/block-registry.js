@@ -36,6 +36,20 @@ export const Block = Object.freeze({
   SPRUCE_LOG: 34,
   SPRUCE_LEAVES: 35,
   SANDSTONE: 36,
+  ACACIA_LOG: 37,
+  ACACIA_LEAVES: 38,
+  JUNGLE_LOG: 39,
+  JUNGLE_LEAVES: 40,
+  OAK_DOOR: 41,
+  BIRCH_DOOR: 42,
+  SPRUCE_DOOR: 43,
+  ACACIA_DOOR: 44,
+  JUNGLE_DOOR: 45,
+  OAK_DOOR_OPEN: 46,
+  BIRCH_DOOR_OPEN: 47,
+  SPRUCE_DOOR_OPEN: 48,
+  ACACIA_DOOR_OPEN: 49,
+  JUNGLE_DOOR_OPEN: 50,
 });
 
 export const TextureTile = Object.freeze({
@@ -49,6 +63,12 @@ export const TextureTile = Object.freeze({
   SHIRT: 47,
   PANTS: 48,
   SUN: 49,
+  ZOMBIE_SHIRT: 58,
+  ZOMBIE_PANTS: 59,
+  BIRD_FEATHERS: 60,
+  COW_HIDE: 61,
+  SHEEP_WOOL: 62,
+  DOOR_WOOD: 63,
 });
 
 export const BLOCKS = Object.freeze([

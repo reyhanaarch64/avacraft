@@ -1,4 +1,4 @@
-import { blockInfo, TextureTile } from "../world/block-registry.js";
+import { Block, blockInfo, TextureTile } from "../world/block-registry.js";
 import { buildChunkMesh } from "../world/mesher.js";
 import { lookAt, multiply4, normalize3, orthographic, perspective } from "../core/math.js";
 
@@ -6,22 +6,34 @@ const MAIN_VERTEX_SHADER = `#version 300 es
 in vec3 a_position;
 in vec3 a_normal;
 in vec2 a_uv;
+in float a_wave;
 uniform mat4 u_viewProjection;
 uniform mat4 u_lightMatrix;
 uniform vec3 u_cameraPosition;
+uniform float u_time;
+uniform float u_waterPass;
+uniform float u_realistic;
 out vec3 v_worldPosition;
 out vec3 v_normal;
 out vec2 v_uv;
 out vec4 v_shadowPosition;
 out float v_distance;
+out float v_wave;
 void main() {
-  vec4 worldPosition = vec4(a_position, 1.0);
+  vec3 position = a_position;
+  position.y += a_wave * u_waterPass *
+    (sin(position.x * 0.22 + u_time * 1.3) + sin(position.z * 0.19 - u_time)) * 0.025;
+  position.x += max(a_wave - 1.0, 0.0) * u_realistic *
+    sin(u_time * 1.6 + position.z * 0.9) * 0.035;
+  vec4 worldPosition = vec4(position, 1.0);
   gl_Position = u_viewProjection * worldPosition;
-  v_worldPosition = a_position;
+  v_worldPosition = position;
   v_normal = a_normal;
-  v_uv = a_uv;
+  v_uv = a_uv + vec2(sin(u_time + a_position.x * 0.16), cos(u_time + a_position.z * 0.14)) *
+    (u_waterPass * 0.004);
   v_shadowPosition = u_lightMatrix * worldPosition;
   v_distance = distance(a_position, u_cameraPosition);
+  v_wave = a_wave;
 }`;
 
 const MAIN_FRAGMENT_SHADER = `#version 300 es
@@ -31,8 +43,10 @@ in vec3 v_normal;
 in vec2 v_uv;
 in vec4 v_shadowPosition;
 in float v_distance;
+in float v_wave;
 uniform sampler2D u_atlas;
 uniform sampler2D u_shadowMap;
+uniform vec3 u_cameraPosition;
 uniform vec3 u_sunDirection;
 uniform vec3 u_fogColor;
 uniform float u_daylight;
@@ -40,6 +54,8 @@ uniform float u_useShadows;
 uniform float u_fogNear;
 uniform float u_fogFar;
 uniform vec2 u_shadowTexel;
+uniform float u_waterPass;
+uniform float u_underwater;
 out vec4 outColor;
 
 float visibility() {
@@ -68,8 +84,15 @@ void main() {
   float ambient = mix(0.26, 0.48, u_daylight);
   float light = ambient + diffuse * (0.28 + 0.54 * u_daylight) * visibility();
   vec3 color = texel.rgb * light;
+  if (u_waterPass > 0.5) {
+    float glint = pow(max(dot(reflect(-normalize(u_sunDirection), normal),
+      normalize(u_cameraPosition - v_worldPosition)), 0.0), 18.0);
+    color = mix(color, vec3(0.025, 0.27, 0.42), 0.52) + glint * vec3(0.34, 0.46, 0.52);
+  }
   float fog = smoothstep(u_fogNear, u_fogFar, v_distance);
-  outColor = vec4(mix(color, u_fogColor, fog * 0.78), texel.a);
+  vec3 fogColor = mix(u_fogColor, vec3(0.025, 0.22, 0.34), u_underwater);
+  float alpha = u_waterPass > 0.5 ? 0.48 : texel.a;
+  outColor = vec4(mix(color, fogColor, fog * 0.78), alpha);
 }`;
 
 const SHADOW_VERTEX_SHADER = `#version 300 es
@@ -181,6 +204,8 @@ export class Renderer {
       "u_viewProjection", "u_lightMatrix", "u_cameraPosition", "u_atlas",
       "u_shadowMap", "u_sunDirection", "u_fogColor", "u_daylight",
       "u_useShadows", "u_fogNear", "u_fogFar", "u_shadowTexel",
+      "u_time", "u_waterPass", "u_underwater",
+      "u_realistic",
     ]);
     this.shadowLocations = this.#locations(this.shadowProgram, ["u_lightMatrix", "u_atlas"]);
     this.stream = this.#createStream();
@@ -191,21 +216,35 @@ export class Renderer {
     this.gl.enable(this.gl.CULL_FACE);
     this.gl.cullFace(this.gl.BACK);
     this.gl.clearDepth(1);
-    if (settings.shadows) this.#configureShadowTarget();
+    if (settings.shadows || settings.quality === "realistic") this.#configureShadowTarget();
   }
 
-  async loadAssets(texturePath = "/resource_pack/textures/terrain.png") {
-    const image = new Image();
-    const imageLoaded = new Promise((resolve, reject) => {
-      image.onload = resolve;
-      image.onerror = () => reject(new Error("couldn't decode generated block texture atlas"));
-    });
-    image.src = texturePath;
-    await imageLoaded;
+  async loadAssets(textureDirectory, textureTiles, fetcher = fetch) {
+    const tileSize = 32;
+    const atlasSize = tileSize * 8;
+    const canvas = document.createElement("canvas");
+    canvas.width = atlasSize;
+    canvas.height = atlasSize;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("couldn't create block texture atlas");
+    await Promise.all(textureTiles.map(async (tile) => {
+      const path = `${textureDirectory}/${encodeURIComponent(tile.name)}.png`;
+      const response = await fetcher(path);
+      if (!response.ok) throw new Error(`couldn't load block texture "${tile.name}.png"`);
+      const image = await createImageBitmap(await response.blob());
+      context.drawImage(
+        image,
+        (tile.id % 8) * tileSize,
+        Math.floor(tile.id / 8) * tileSize,
+        tileSize,
+        tileSize,
+      );
+      image.close();
+    }));
     const gl = this.gl;
     this.atlas = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
@@ -214,12 +253,12 @@ export class Renderer {
 
   setSettings(settings) {
     this.settings = settings;
-    if (settings.shadows) this.#configureShadowTarget();
+    if (settings.shadows || settings.quality === "realistic") this.#configureShadowTarget();
     this.resize();
   }
 
   resize() {
-    const qualityScale = { low: 0.65, medium: 0.82, high: 1 }[this.settings.quality] ?? 0.65;
+    const qualityScale = { low: 0.65, medium: 0.82, high: 1, realistic: 1.15 }[this.settings.quality] ?? 0.65;
     const ratio = Math.min(window.devicePixelRatio || 1, 1.5) * qualityScale;
     const width = Math.max(1, Math.floor(this.canvas.clientWidth * ratio));
     const height = Math.max(1, Math.floor(this.canvas.clientHeight * ratio));
@@ -237,15 +276,14 @@ export class Renderer {
       this.#deleteMesh(dirty.key);
       if (!dirty.chunk) continue;
       const data = buildChunkMesh(dirty.chunk, world);
-      if (data.length === 0) continue;
-      const mesh = this.#uploadMesh(data);
-      mesh.chunkX = dirty.x;
-      mesh.chunkZ = dirty.z;
+      const mesh = { chunkX: dirty.x, chunkZ: dirty.z, opaque: null, water: null };
+      if (data.opaque.length) mesh.opaque = this.#uploadMesh(data.opaque);
+      if (data.water.length) mesh.water = this.#uploadMesh(data.water);
       this.meshes.set(dirty.key, mesh);
     }
   }
 
-  render(world, player, dayTime, settings = this.settings, mobs = [], entityDefinitions = {}) {
+  render(world, player, dayTime, settings = this.settings, mobs = [], entityDefinitions = {}, fragments = [], targetBlock = null) {
     const gl = this.gl;
     if (!this.atlas) return;
     this.settings = settings;
@@ -258,6 +296,11 @@ export class Renderer {
     const view = lookAt(camera.eye, camera.target);
     const projection = perspective(Math.PI / 2.7, this.canvas.width / this.canvas.height, 0.1, farPlane);
     const viewProjection = multiply4(projection, view);
+    const underwater = world.getBlock(
+      Math.floor(camera.eye[0]),
+      Math.floor(camera.eye[1]),
+      Math.floor(camera.eye[2]),
+    ) === Block.WATER;
     const sunDirection = normalize3(Math.sin(dayTime) * 0.45, Math.sin(dayTime), -Math.cos(dayTime));
     const daylight = Math.max(0.05, Math.min(1, sunDirection[1] * 0.9 + 0.18));
     const skyColor = [0.018 + daylight * 0.36, 0.03 + daylight * 0.56, 0.08 + daylight * 0.8];
@@ -271,13 +314,14 @@ export class Renderer {
     const lightProjection = orthographic(-renderRange, renderRange, -renderRange, renderRange, 0.1, 120);
     const lightMatrix = multiply4(lightProjection, lightView);
 
-    if (settings.shadows) {
+    const useShadows = settings.shadows || settings.quality === "realistic";
+    if (useShadows) {
       if (!this.shadowTarget) this.#configureShadowTarget();
       this.#renderShadowMap(lightMatrix, playerPosition, renderRange);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.clearColor(...skyColor, 1);
+    gl.clearColor(...(underwater ? [0.015, 0.11, 0.19] : skyColor), 1);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(this.mainProgram);
     gl.uniformMatrix4fv(this.mainLocations.u_viewProjection, false, viewProjection);
@@ -286,9 +330,13 @@ export class Renderer {
     gl.uniform3fv(this.mainLocations.u_sunDirection, sunDirection);
     gl.uniform3fv(this.mainLocations.u_fogColor, skyColor);
     gl.uniform1f(this.mainLocations.u_daylight, daylight);
-    gl.uniform1f(this.mainLocations.u_useShadows, settings.shadows ? 1 : 0);
-    gl.uniform1f(this.mainLocations.u_fogNear, renderRange * 0.52);
-    gl.uniform1f(this.mainLocations.u_fogFar, renderRange + 18);
+    gl.uniform1f(this.mainLocations.u_useShadows, useShadows ? 1 : 0);
+    gl.uniform1f(this.mainLocations.u_fogNear, underwater ? 0 : renderRange * 0.52);
+    gl.uniform1f(this.mainLocations.u_fogFar, underwater ? 22 : renderRange + 18);
+    gl.uniform1f(this.mainLocations.u_time, performance.now() / 1000);
+    gl.uniform1f(this.mainLocations.u_waterPass, 0);
+    gl.uniform1f(this.mainLocations.u_underwater, underwater ? 1 : 0);
+    gl.uniform1f(this.mainLocations.u_realistic, settings.quality === "realistic" ? 1 : 0);
     const shadowTexel = this.shadowTarget ? 1 / this.shadowTarget.size : 0;
     gl.uniform2f(this.mainLocations.u_shadowTexel, shadowTexel, shadowTexel);
     gl.activeTexture(gl.TEXTURE0);
@@ -307,11 +355,54 @@ export class Renderer {
       gl.depthMask(true);
       gl.disable(gl.BLEND);
     }
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    this.#drawClouds(player.position);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
     for (const mesh of this.meshes.values()) {
-      if (this.#chunkInRange(mesh, playerPosition, renderRange + 20)) this.#drawMesh(mesh);
+      if (mesh.opaque && this.#chunkInRange(mesh, playerPosition, renderRange + 20)) {
+        this.#drawMesh(mesh.opaque);
+      }
+    }
+
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+    gl.uniform1f(this.mainLocations.u_waterPass, 1);
+    const waterMeshes = [...this.meshes.values()]
+      .filter((mesh) => mesh.water && this.#chunkInRange(mesh, playerPosition, renderRange + 20))
+      .sort((a, b) => {
+        const distance = (mesh) => Math.hypot(
+          mesh.chunkX * 16 + 8 - camera.eye[0],
+          mesh.chunkZ * 16 + 8 - camera.eye[2],
+        );
+        return distance(b) - distance(a);
+      });
+    for (const mesh of waterMeshes) this.#drawMesh(mesh.water);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    gl.uniform1f(this.mainLocations.u_waterPass, 0);
+
+    if (fragments.length) {
+      const fragmentData = [];
+      for (const fragment of fragments) {
+        this.#appendBox(
+          fragmentData,
+          [fragment.x, fragment.y, fragment.z],
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+          [fragment.size, fragment.size, fragment.size],
+          fragment.tile,
+        );
+      }
+      this.#drawStream(fragmentData);
     }
 
     this.#drawMobs(mobs, entityDefinitions);
+    if (targetBlock) this.#drawBlockTarget(targetBlock);
     const basis = this.#cameraBasis(forward);
     if (settings.cameraMode === "first") {
       this.#drawFirstPerson(player, basis);
@@ -326,7 +417,8 @@ export class Renderer {
       const packed = entityDefinitions[mob.type];
       const geometry = packed?.model?.["minecraft:geometry"]?.[0];
       if (!geometry) continue;
-      const animationState = mob.state === "attack" ? "attack" : mob.moveAmount > 0 ? "walk" : "idle";
+      const animationState = mob.isJumping ? "jump" :
+        mob.state === "attack" ? "attack" : mob.moveAmount > 0 ? "walk" : "idle";
       const boneAnimations = packed.animation.states?.[animationState]?.bones ?? {};
       const bones = geometry.bones;
       const boneByName = new Map(bones.map((bone) => [bone.name, bone]));
@@ -378,13 +470,63 @@ export class Renderer {
                 mob.z + (-point[0] * sine + point[2] * cosine) / 16,
               ];
               const uv = atlasUV(tile, ...BOX_UVS[vertex]);
-              output.push(...position, ...normalize3(...worldNormal), ...uv);
+              output.push(...position, ...normalize3(...worldNormal), ...uv, 0);
             }
           }
         }
       }
       if (output.length) this.#drawStream(output);
     }
+  }
+
+  #drawBlockTarget(target) {
+    const { x, y, z } = target.hit;
+    const edge = [];
+    const tile = Block.WOOL_WHITE;
+    const width = 0.035;
+    for (const dx of [0.02, 0.98]) {
+      for (const dz of [0.02, 0.98]) {
+        this.#appendBox(edge, [x + dx, y + 0.5, z + dz], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+          [width, 1.035, width], tile);
+      }
+    }
+    for (const dy of [0.02, 0.98]) {
+      this.#appendBox(edge, [x + 0.5, y + dy, z + 0.02], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+        [1.035, width, width], tile);
+      this.#appendBox(edge, [x + 0.5, y + dy, z + 0.98], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+        [1.035, width, width], tile);
+      this.#appendBox(edge, [x + 0.02, y + dy, z + 0.5], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+        [width, width, 1.035], tile);
+      this.#appendBox(edge, [x + 0.98, y + dy, z + 0.5], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+        [width, width, 1.035], tile);
+    }
+    if (target.progress > 0) {
+      const cracks = [];
+      const normalX = target.adjacent.x - x;
+      const normalY = target.adjacent.y - y;
+      const normalZ = target.adjacent.z - z;
+      const count = Math.ceil(target.progress * 7);
+      for (let index = 0; index < count; index += 1) {
+        const offset = (index + 1) / 8;
+        const length = 0.15 + offset * 0.4;
+        const thickness = 0.025;
+        if (normalY) {
+          const faceY = y + (normalY > 0 ? 1.002 : -0.002);
+          this.#appendBox(cracks, [x + offset, faceY, z + 0.5], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+            [length, thickness, thickness], Block.OBSIDIAN);
+        } else if (normalX) {
+          const faceX = x + (normalX > 0 ? 1.002 : -0.002);
+          this.#appendBox(cracks, [faceX, y + offset, z + 0.5], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+            [thickness, length, thickness], Block.OBSIDIAN);
+        } else {
+          const faceZ = z + (normalZ > 0 ? 1.002 : -0.002);
+          this.#appendBox(cracks, [x + 0.5, y + offset, faceZ], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+            [thickness, length, thickness], Block.OBSIDIAN);
+        }
+      }
+      this.#drawStream(cracks);
+    }
+    this.#drawStream(edge);
   }
 
   #camera(player, forward, mode) {
@@ -425,7 +567,9 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.atlas);
     for (const mesh of this.meshes.values()) {
-      if (this.#chunkInRange(mesh, playerPosition, renderRange + 12)) this.#drawMesh(mesh);
+      if (mesh.opaque && this.#chunkInRange(mesh, playerPosition, renderRange + 12)) {
+        this.#drawMesh(mesh.opaque);
+      }
     }
   }
 
@@ -462,16 +606,41 @@ export class Renderer {
     for (const index of [0, 1, 2, 0, 2, 3]) {
       const [u, v] = [[0, 0], [1, 0], [1, 1], [0, 1]][index];
       const uv = atlasUV(TextureTile.SUN, u, v);
-      data.push(...corners[index], ...normal, ...uv);
+      data.push(...corners[index], ...normal, ...uv, 0);
     }
     this.#drawStream(data);
+  }
+
+  #drawClouds(position) {
+    const data = [];
+    const time = performance.now() / 120000;
+    const anchorX = Math.floor(position.x / 24) * 24;
+    const anchorZ = Math.floor(position.z / 24) * 24;
+    for (let dz = -2; dz <= 2; dz += 1) {
+      for (let dx = -2; dx <= 2; dx += 1) {
+        const variation = Math.sin(dx * 18.17 + dz * 43.71);
+        if (variation < -0.58) continue;
+        const x = anchorX + dx * 24 + Math.sin(time + dz) * 5 + variation * 5;
+        const z = anchorZ + dz * 24 + Math.cos(time + dx * 0.7) * 4;
+        const y = 65 + Math.sin(dx * 0.8 + dz * 0.6) * 1.2;
+        this.#appendBox(data, [x, y, z], [1, 0, 0], [0, 1, 0], [0, 0, 1], [7, 0.24, 4], Block.SNOW);
+        this.#appendBox(data, [x + 4.5, y + 0.03, z + 0.2], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+          [4, 0.22, 3.2], Block.SNOW);
+        this.#appendBox(data, [x - 3.5, y + 0.02, z - 0.4], [1, 0, 0], [0, 1, 0], [0, 0, 1],
+          [3.8, 0.21, 3], Block.SNOW);
+      }
+    }
+    if (data.length) this.#drawStream(data);
   }
 
   #drawFirstPerson(player, basis) {
     const eye = [player.position.x, player.position.y, player.position.z];
     const selected = player.getSelectedBlock();
     const data = [];
-    const handCenter = addScaled(addScaled(addScaled(eye, basis.backward, -0.62), basis.right, 0.42), basis.up, -0.54);
+    const useLift = Math.sin((player.useProgress ?? 0) * Math.PI) *
+      (player.useAnimation === "drink" ? 0.28 : 0.22);
+    const handCenter = addScaled(addScaled(addScaled(eye, basis.backward, -0.62), basis.right, 0.42),
+      basis.up, -0.54 + useLift);
     this.#appendBox(data, handCenter, basis.right, basis.up, basis.backward, [0.17, 0.4, 0.16], {
       top: TextureTile.SKIN, bottom: TextureTile.SKIN, side: TextureTile.SKIN,
     });
@@ -507,7 +676,9 @@ export class Renderer {
     this.#appendBox(data, center(-0.15, 0.42, 0), right, [0, 1, 0], backward, [0.24, 0.82, 0.27], TextureTile.PANTS);
     this.#appendBox(data, center(0.15, 0.42, 0), right, [0, 1, 0], backward, [0.24, 0.82, 0.27], TextureTile.PANTS);
     this.#appendBox(data, center(-0.39, 1.08, 0), right, [0, 1, 0], backward, [0.22, 0.65, 0.23], TextureTile.SHIRT);
-    const hand = center(0.42, 0.88, 0.02);
+    const useLift = Math.sin((player.useProgress ?? 0) * Math.PI) *
+      (player.useAnimation === "drink" ? 0.28 : 0.22);
+    const hand = center(0.42, 0.88 + useLift, 0.02);
     this.#appendBox(data, hand, right, [0, 1, 0], backward, [0.17, 0.35, 0.17], TextureTile.SKIN);
     const selected = player.getSelectedBlock();
     if (selected !== null) {
@@ -541,7 +712,7 @@ export class Renderer {
           center[2] + axisX[2] * (u - 0.5) * size[0] + axisY[2] * (v - 0.5) * size[1] + axisZ[2] * (w - 0.5) * size[2],
         ];
         const uv = atlasUV(tile, ...BOX_UVS[index]);
-        output.push(...position, ...normal, ...uv);
+        output.push(...position, ...normal, ...uv, 0);
       }
     }
   }
@@ -564,7 +735,7 @@ export class Renderer {
     gl.bindVertexArray(this.stream.vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.stream.buffer);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.DYNAMIC_DRAW);
-    gl.drawArrays(gl.TRIANGLES, 0, data.length / 8);
+    gl.drawArrays(gl.TRIANGLES, 0, data.length / 9);
   }
 
   #drawMesh(mesh) {
@@ -581,22 +752,24 @@ export class Renderer {
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     this.#bindVertexLayout();
     gl.bindVertexArray(null);
-    return { vao, buffer, vertexCount: data.length / 8 };
+    return { vao, buffer, vertexCount: data.length / 9 };
   }
 
   #bindVertexLayout() {
     const gl = this.gl;
     gl.enableVertexAttribArray(0);
-    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 32, 0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 36, 0);
     gl.enableVertexAttribArray(1);
-    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 32, 12);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 36, 12);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 32, 24);
+    gl.vertexAttribPointer(2, 2, gl.FLOAT, false, 36, 24);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 36, 32);
   }
 
   #configureShadowTarget() {
     const gl = this.gl;
-    const size = { low: 512, medium: 768, high: 1024 }[this.settings.quality] ?? 512;
+    const size = { low: 512, medium: 768, high: 1024, realistic: 1536 }[this.settings.quality] ?? 512;
     if (this.shadowTarget?.size === size) return;
     if (this.shadowTarget) {
       gl.deleteTexture(this.shadowTarget.texture);
@@ -631,6 +804,7 @@ export class Renderer {
     gl.bindAttribLocation(program, 0, "a_position");
     gl.bindAttribLocation(program, 1, "a_normal");
     gl.bindAttribLocation(program, 2, "a_uv");
+    gl.bindAttribLocation(program, 3, "a_wave");
     gl.linkProgram(program);
     gl.deleteShader(vertex);
     gl.deleteShader(fragment);
@@ -661,8 +835,11 @@ export class Renderer {
   #deleteMesh(key) {
     const mesh = this.meshes.get(key);
     if (!mesh) return;
-    this.gl.deleteBuffer(mesh.buffer);
-    this.gl.deleteVertexArray(mesh.vao);
+    for (const part of [mesh.opaque, mesh.water]) {
+      if (!part) continue;
+      this.gl.deleteBuffer(part.buffer);
+      this.gl.deleteVertexArray(part.vao);
+    }
     this.meshes.delete(key);
   }
 

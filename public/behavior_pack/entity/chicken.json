@@ -5,7 +5,7 @@
   "category": "passive",
   "model": "chicken",
   "animation": "chicken",
-  "attributes": { "health": 8, "speed": 1.15, "detection_range": 6 },
+  "attributes": { "health": 8, "speed": 1.15, "detection_range": 6, "jump_height": 1.1 },
   "ai": {
     "type": "wander",
     "think_interval": [1.5, 4.5],

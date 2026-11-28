@@ -11,6 +11,9 @@ export class World {
     this.chunks = new Map();
     this.loadQueue = [];
     this.dirtyChunks = new Set();
+    this.fluidLevels = new Map();
+    this.fluidQueue = [];
+    this.queuedFluids = new Set();
     this.center = null;
     this.onBlockEdit = options.onBlockEdit ?? (() => {});
     this.editsByChunk = new Map();
@@ -70,6 +73,7 @@ export class World {
       chunk.generate();
       for (const edit of this.editsByChunk.get(key) ?? []) {
         chunk.set(edit.x - x * CHUNK_SIZE, edit.y, edit.z - z * CHUNK_SIZE, edit.blockId);
+        if (edit.blockId === Block.WATER) this.#scheduleFluid(edit.x, edit.y, edit.z, 0);
       }
       this.chunks.set(key, chunk);
       this.dirtyChunks.add(key);
@@ -93,7 +97,7 @@ export class World {
     return chunk.get(x - chunkX * CHUNK_SIZE, y, z - chunkZ * CHUNK_SIZE);
   }
 
-  setBlock(x, y, z, id) {
+  setBlock(x, y, z, id, { persist = true, fluidLevel = 0 } = {}) {
     if (y < 0 || y >= WORLD_HEIGHT) return false;
     const chunkX = Math.floor(x / CHUNK_SIZE);
     const chunkZ = Math.floor(z / CHUNK_SIZE);
@@ -104,21 +108,78 @@ export class World {
     if (chunk.get(localX, y, localZ) === id) return false;
     chunk.set(localX, y, localZ, id);
     const chunkKey = keyOf(chunkX, chunkZ);
-    const edits = this.editsByChunk.get(chunkKey) ?? [];
-    const existingEdit = edits.find((edit) => edit.x === x && edit.y === y && edit.z === z);
-    if (existingEdit) {
-      existingEdit.blockId = id;
+    const positionKey = `${x},${y},${z}`;
+    if (id === Block.WATER) {
+      this.fluidLevels.set(positionKey, fluidLevel);
+      this.#scheduleFluid(x, y, z, fluidLevel);
     } else {
-      edits.push({ x, y, z, blockId: id });
-      this.editsByChunk.set(chunkKey, edits);
+      this.fluidLevels.delete(positionKey);
     }
-    this.onBlockEdit(x, y, z, id);
+    if (persist) {
+      const edits = this.editsByChunk.get(chunkKey) ?? [];
+      const existingEdit = edits.find((edit) => edit.x === x && edit.y === y && edit.z === z);
+      if (existingEdit) {
+        existingEdit.blockId = id;
+      } else {
+        edits.push({ x, y, z, blockId: id });
+        this.editsByChunk.set(chunkKey, edits);
+      }
+      this.onBlockEdit(x, y, z, id);
+    }
     this.dirtyChunks.add(chunkKey);
     if (localX === 0) this.dirtyChunks.add(keyOf(chunkX - 1, chunkZ));
     if (localX === CHUNK_SIZE - 1) this.dirtyChunks.add(keyOf(chunkX + 1, chunkZ));
     if (localZ === 0) this.dirtyChunks.add(keyOf(chunkX, chunkZ - 1));
     if (localZ === CHUNK_SIZE - 1) this.dirtyChunks.add(keyOf(chunkX, chunkZ + 1));
     return true;
+  }
+
+  processFluidTick(budget = 10) {
+    let processed = 0;
+    while (processed < budget && this.fluidQueue.length > 0) {
+      const positionKey = this.fluidQueue.shift();
+      this.queuedFluids.delete(positionKey);
+      const [x, y, z] = positionKey.split(",").map(Number);
+      if (this.getBlock(x, y, z) !== Block.WATER) {
+        this.fluidLevels.delete(positionKey);
+        continue;
+      }
+      processed += 1;
+      let level = this.fluidLevels.get(positionKey) ?? 0;
+      const belowY = y - 1;
+      const belowKey = `${x},${belowY},${z}`;
+      const belowChunk = this.chunks.has(keyOf(
+        Math.floor(x / CHUNK_SIZE),
+        Math.floor(z / CHUNK_SIZE),
+      ));
+      if (belowY > 0 && belowChunk && this.getBlock(x, belowY, z) === Block.AIR) {
+        this.setBlock(x, belowY, z, Block.WATER, { persist: false, fluidLevel: -1 });
+        if (level === 0) this.#scheduleFluid(x, y, z, level);
+        continue;
+      }
+      if (level === 0 && this.fluidLevels.get(belowKey) === -1) {
+        this.#scheduleFluid(x, y, z, level);
+        continue;
+      }
+      if (level < 0) {
+        level = 1;
+        this.fluidLevels.set(positionKey, level);
+      }
+      if (level < 5) {
+        for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nextX = x + dx;
+          const nextZ = z + dz;
+          const loaded = this.chunks.has(keyOf(
+            Math.floor(nextX / CHUNK_SIZE),
+            Math.floor(nextZ / CHUNK_SIZE),
+          ));
+          if (loaded && this.getBlock(nextX, y, nextZ) === Block.AIR) {
+            this.setBlock(nextX, y, nextZ, Block.WATER, { persist: false, fluidLevel: level + 1 });
+          }
+        }
+      }
+      if (this.fluidLevels.get(positionKey) === 0) this.#scheduleFluid(x, y, z, 0);
+    }
   }
 
   takeDirtyChunk() {
@@ -181,7 +242,7 @@ export class World {
 
     for (let distance = 0; distance <= maxDistance;) {
       const id = this.getBlock(x, y, z);
-      if (blockInfo(id).solid) {
+      if (blockInfo(id).solid || blockInfo(id).targetable) {
         return { hit: { x, y, z }, adjacent: previous, id, distance };
       }
       previous = { x, y, z };
@@ -221,5 +282,13 @@ export class World {
     this.dirtyChunks.add(keyOf(x + 1, z));
     this.dirtyChunks.add(keyOf(x, z - 1));
     this.dirtyChunks.add(keyOf(x, z + 1));
+  }
+
+  #scheduleFluid(x, y, z, level) {
+    const positionKey = `${x},${y},${z}`;
+    this.fluidLevels.set(positionKey, level);
+    if (this.queuedFluids.has(positionKey)) return;
+    this.queuedFluids.add(positionKey);
+    this.fluidQueue.push(positionKey);
   }
 }

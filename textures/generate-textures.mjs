@@ -7,6 +7,9 @@ const GRID_SIZE = 8;
 const ATLAS_SIZE = TILE_SIZE * GRID_SIZE;
 const resourcePackPath = fileURLToPath(new URL("../public/resource_pack/", import.meta.url));
 const outputDirectory = fileURLToPath(new URL("../public/resource_pack/textures/", import.meta.url));
+const tileDirectory = `${outputDirectory}blocks/`;
+const itemDirectory = `${resourcePackPath}items/`;
+const iconDirectory = fileURLToPath(new URL("../public/icons/", import.meta.url));
 
 function hash(x, y, seed) {
   let value = Math.imul(x + seed, 0x45d9f3b) ^ Math.imul(y - seed, 0x119de1f3);
@@ -71,10 +74,17 @@ function makeTile(tile, definition) {
           r += 18;
           g += 13;
         }
-      } else if (pattern === "wood" || pattern === "bark" || pattern === "birch") {
+      } else if (pattern === "wood" || pattern === "bark" || pattern === "birch" || pattern === "acacia-bark") {
         const stripe = Math.sin(x * (pattern === "birch" ? 1.9 : 0.7) + coarse * 4) * 13;
         r += stripe;
         g += stripe * 0.66;
+        if (pattern === "acacia-bark") {
+          const band = Math.sin(y * 0.9 + coarse * 5) > 0.45;
+          if (band) {
+            r += 25;
+            g += 11;
+          }
+        }
         if (pattern === "birch" && random > 0.91 && (x + y) % 5 < 2) {
           r -= 73;
           g -= 66;
@@ -121,6 +131,31 @@ function makeTile(tile, definition) {
         r += weave;
         g += weave;
         b += weave;
+      } else if (pattern === "zombie-shirt" || pattern === "zombie-pants") {
+        const seam = x < 3 || x > 28 || y < 3 || y > 28;
+        const stain = random > 0.92 || (coarse > 0.83 && random > 0.72);
+        const fold = Math.sin(y * 0.55 + x * 0.16) * 12;
+        r += fold - (seam ? 26 : 0) - (stain ? 23 : 0);
+        g += fold - (seam ? 22 : 0) - (stain ? 14 : 0);
+        b += fold - (seam ? 19 : 0) - (stain ? 8 : 0);
+      } else if (pattern === "cow-hide") {
+        const patch = coarse > 0.42 && random > 0.28;
+        if (patch) {
+          r = 66 + random * 18;
+          g = 52 + random * 14;
+          b = 40 + random * 12;
+        } else {
+          r += (random - 0.5) * 24;
+          g += (random - 0.5) * 22;
+          b += (random - 0.5) * 20;
+        }
+      } else if (pattern === "wool-fleece") {
+        const tuft = ((x + Math.floor(Math.sin(y * 0.8) * 2)) % 5 === 0) ||
+          ((y + Math.floor(Math.cos(x * 0.7) * 2)) % 5 === 0);
+        const shade = tuft ? 17 : -8;
+        r += shade + (random - 0.5) * 8;
+        g += shade + (random - 0.5) * 8;
+        b += shade + (random - 0.5) * 8;
       } else if (pattern === "feathers") {
         const feather = Math.sin((x + y * 0.55) * 0.72) * 10;
         const fleck = random > 0.94 ? -24 : 0;
@@ -194,6 +229,91 @@ function makeTile(tile, definition) {
   return pixels;
 }
 
+function makeItemTexture(itemId, item, tileDefinitions) {
+  const tile = tileDefinitions.get(item.icon_tile);
+  const pixels = tile
+    ? makeTile(item.icon_tile, tile)
+    : makeTile(1, { color: [0.55, 0.55, 0.55], pattern: "stone" });
+  const setPixel = (x, y, color, width = 1) => {
+    for (let dy = 0; dy < width; dy += 1) {
+      for (let dx = 0; dx < width; dx += 1) {
+        if (x + dx < 0 || x + dx >= TILE_SIZE || y + dy < 0 || y + dy >= TILE_SIZE) continue;
+        const index = ((y + dy) * TILE_SIZE + x + dx) * 4;
+        pixels.set([...color, 255], index);
+      }
+    }
+  };
+  const drawLine = (x0, y0, x1, y1, color, width = 1) => {
+    const steps = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let step = 0; step <= steps; step += 1) {
+      const t = steps ? step / steps : 0;
+      setPixel(Math.round(x0 + (x1 - x0) * t), Math.round(y0 + (y1 - y0) * t), color, width);
+    }
+  };
+
+  if (itemId === "egg") {
+    pixels.fill(0);
+    for (let y = 5; y <= 26; y += 1) {
+      for (let x = 7; x <= 24; x += 1) {
+        const normalizedX = (x - 15.5) / 8;
+        const normalizedY = (y - 15.5) / 11;
+        if (normalizedX * normalizedX + normalizedY * normalizedY > 1) continue;
+        const shade = Math.round((1 - normalizedY) * 7);
+        setPixel(x, y, [238 + shade, 229 + shade, 202 + shade]);
+      }
+    }
+    drawLine(12, 9, 17, 7, [255, 255, 235], 2);
+  } else if (item.thirst) {
+    pixels.fill(0);
+    for (let y = 6; y <= 24; y += 1) {
+      for (let x = 11; x <= 21; x += 1) {
+        const inside = x >= 12 && x <= 20 && y >= 9 && y <= 22;
+        if (!inside) continue;
+        setPixel(x, y, y > 14 ? [77, 170, 223] : [178, 226, 245]);
+      }
+    }
+    for (let x = 12; x <= 20; x += 1) setPixel(x, 6, [195, 205, 197]);
+    for (let y = 4; y <= 8; y += 1) setPixel(14, y, [211, 190, 139], 5);
+    drawLine(12, 9, 20, 9, [241, 252, 248]);
+  } else if (item.food) {
+    pixels.fill(0);
+    const cooked = itemId.startsWith("cooked") || itemId.includes("cooked");
+    const meat = cooked ? [145, 78, 40] : [190, 61, 58];
+    for (let y = 8; y <= 23; y += 1) {
+      for (let x = 7; x <= 25; x += 1) {
+        const edge = (x < 10 && y < 11) || (x > 22 && y < 10) ||
+          (x < 9 && y > 19) || (x > 23 && y > 20);
+        if (!edge) setPixel(x, y, meat);
+      }
+    }
+    drawLine(10, 12, 14, 10, [245, 163, 130], 2);
+    drawLine(17, 18, 22, 16, cooked ? [212, 146, 81] : [237, 130, 113], 2);
+    if (!cooked) setPixel(21, 10, [255, 227, 219], 2);
+  } else if (item.tool || item.weapon) {
+    const wood = [127, 79, 39];
+    const tier = itemId.split("_")[0];
+    const metal = tier === "diamond" ? [78, 225, 214] :
+      tier === "gold" ? [250, 198, 59] :
+        tier === "stone" ? [147, 156, 162] :
+          tier === "iron" ? [207, 220, 222] : [180, 192, 198];
+    pixels.fill(0);
+    drawLine(7, 25, 23, 9, wood, 3);
+    if (itemId.endsWith("_sword")) {
+      drawLine(15, 17, 26, 6, metal, 3);
+      drawLine(12, 16, 20, 20, [207, 160, 92], 2);
+    } else if (item.tool?.type === "pickaxe") {
+      drawLine(14, 15, 26, 7, metal, 3);
+      drawLine(16, 8, 24, 7, metal, 3);
+    } else if (item.tool?.type === "axe") {
+      drawLine(17, 15, 23, 8, metal, 4);
+      drawLine(20, 8, 27, 8, metal, 3);
+    } else if (item.tool?.type === "shovel") {
+      drawLine(18, 14, 25, 7, metal, 4);
+    }
+  }
+  return pixels;
+}
+
 function crc32(buffer) {
   let crc = 0xffffffff;
   for (const byte of buffer) {
@@ -214,18 +334,18 @@ function pngChunk(type, data) {
   return Buffer.concat([length, name, data, checksum]);
 }
 
-function encodePng(rgba) {
+function encodePng(rgba, width, height) {
   const header = Buffer.alloc(13);
-  header.writeUInt32BE(ATLAS_SIZE, 0);
-  header.writeUInt32BE(ATLAS_SIZE, 4);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
   header[8] = 8;
   header[9] = 6;
 
-  const scanlines = Buffer.alloc((ATLAS_SIZE * 4 + 1) * ATLAS_SIZE);
-  for (let y = 0; y < ATLAS_SIZE; y += 1) {
-    const rowStart = y * (ATLAS_SIZE * 4 + 1);
+  const scanlines = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    const rowStart = y * (width * 4 + 1);
     scanlines[rowStart] = 0;
-    rgba.copy(scanlines, rowStart + 1, y * ATLAS_SIZE * 4, (y + 1) * ATLAS_SIZE * 4);
+    rgba.copy(scanlines, rowStart + 1, y * width * 4, (y + 1) * width * 4);
   }
 
   return Buffer.concat([
@@ -236,10 +356,42 @@ function encodePng(rgba) {
   ]);
 }
 
+function makeAppIcon(size) {
+  const pixels = Buffer.alloc(size * size * 4);
+  const mark = [
+    "000111000",
+    "001111100",
+    "011001110",
+    "110000011",
+    "111111111",
+    "110000011",
+    "110000011",
+  ];
+  const cell = Math.floor(size / 13);
+  const startX = Math.floor((size - cell * 9) / 2);
+  const startY = Math.floor((size - cell * 7) / 2);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const shade = Math.round(14 + 26 * (1 - y / size) + 10 * (1 - x / size));
+      let color = [shade, shade + 12, shade + 20, 255];
+      const markX = Math.floor((x - startX) / cell);
+      const markY = Math.floor((y - startY) / cell);
+      if (markX >= 0 && markX < 9 && markY >= 0 && markY < mark.length &&
+          mark[markY][markX] === "1") {
+        color = [157, 226, 255, 255];
+      }
+      pixels.set(color, (y * size + x) * 4);
+    }
+  }
+  return pixels;
+}
+
 export async function generateTextureAtlas() {
   const packData = JSON.parse(await readFile(`${resourcePackPath}blocks.json`, "utf8"));
+  const itemData = JSON.parse(await readFile(`${resourcePackPath}items.json`, "utf8"));
   const definitions = new Map(packData.texture_tiles.map((tile) => [tile.id, tile]));
   const atlas = Buffer.alloc(ATLAS_SIZE * ATLAS_SIZE * 4);
+  await mkdir(tileDirectory, { recursive: true });
   for (let tile = 0; tile < GRID_SIZE * GRID_SIZE; tile += 1) {
     const definition = definitions.get(tile) ?? {
       name: `variation-${tile}`,
@@ -247,6 +399,10 @@ export async function generateTextureAtlas() {
       pattern: "mottled",
     };
     const tilePixels = makeTile(tile, definition);
+    if (definitions.has(tile)) {
+      const filename = `${String(definition.name).replace(/[^a-z0-9_-]/gi, "_")}.png`;
+      await writeFile(`${tileDirectory}${filename}`, encodePng(tilePixels, TILE_SIZE, TILE_SIZE));
+    }
     const tileX = (tile % GRID_SIZE) * TILE_SIZE;
     const tileY = Math.floor(tile / GRID_SIZE) * TILE_SIZE;
     for (let row = 0; row < TILE_SIZE; row += 1) {
@@ -257,8 +413,19 @@ export async function generateTextureAtlas() {
   }
 
   await mkdir(outputDirectory, { recursive: true });
+  await mkdir(itemDirectory, { recursive: true });
+  for (const [itemId, item] of Object.entries(itemData.items)) {
+    await writeFile(
+      `${itemDirectory}${itemId}.png`,
+      encodePng(makeItemTexture(itemId, item, definitions), TILE_SIZE, TILE_SIZE),
+    );
+  }
   const output = `${outputDirectory}terrain.png`;
-  await writeFile(output, encodePng(atlas));
+  await writeFile(output, encodePng(atlas, ATLAS_SIZE, ATLAS_SIZE));
+  await mkdir(iconDirectory, { recursive: true });
+  for (const size of [192, 512]) {
+    await writeFile(`${iconDirectory}icon-${size}.png`, encodePng(makeAppIcon(size), size, size));
+  }
   return output;
 }
 

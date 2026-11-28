@@ -22,48 +22,53 @@ function atlasUV(tile, u, v) {
   return [startU + u * span, startV + v * span];
 }
 
-function pushVertex(output, x, y, z, normal, uv) {
-  output.push(x, y, z, normal[0], normal[1], normal[2], uv[0], uv[1]);
+function pushVertex(output, x, y, z, normal, uv, wave = 0) {
+  output.push(x, y, z, normal[0], normal[1], normal[2], uv[0], uv[1], wave);
 }
 
 function textureForFace(info, id, face) {
   return info.textures?.[face] ?? info.textures?.side ?? id;
 }
 
-function appendCube(output, origin, id) {
+function appendCubeFace(output, origin, id, face) {
   const info = blockInfo(id);
-  for (const face of faces) {
-    const tile = textureForFace(info, id, face.tileFace);
-    for (let index = 0; index < face.vertices.length; index += 1) {
-      const [x, y, z] = face.vertices[index];
-      pushVertex(
-        output,
-        origin[0] + x,
-        origin[1] + y,
-        origin[2] + z,
-        face.normal,
-        atlasUV(tile, ...quadUVs[index]),
-      );
-    }
+  const tile = textureForFace(info, id, face.tileFace);
+  for (let index = 0; index < face.vertices.length; index += 1) {
+    const [x, y, z] = face.vertices[index];
+    pushVertex(
+      output,
+      origin[0] + x,
+      origin[1] + y,
+      origin[2] + z,
+      face.normal,
+      atlasUV(tile, ...quadUVs[index]),
+      id === Block.WATER && face.vertices[index][1] === 1 ? 1 : 0,
+    );
   }
 }
 
-function appendBlockModel(output, x, y, z, model) {
+function appendBlockModel(output, x, y, z, model, textureOverride = null, rotation = 0) {
+  const radians = rotation * Math.PI / 180;
+  const cosine = Math.cos(radians);
+  const sine = Math.sin(radians);
   for (const bone of model["minecraft:geometry"][0].bones) {
     for (const cube of bone.cubes ?? []) {
       const [ox, oy, oz] = cube.origin;
       const [sx, sy, sz] = cube.size;
       const [uvX, uvY] = cube.uv;
-      const tile = Math.floor(uvX / 32) + Math.floor(uvY / 32) * 8;
+      const tile = textureOverride ?? Math.floor(uvX / 32) + Math.floor(uvY / 32) * 8;
       for (const face of faces) {
         for (let index = 0; index < face.vertices.length; index += 1) {
           const [vx, vy, vz] = face.vertices[index];
           pushVertex(
             output,
-            x + (ox + sx * vx) / 16,
+            x + 0.5 + ((ox + sx * vx) / 16 - 0.5) * cosine -
+              ((oz + sz * vz) / 16 - 0.5) * sine,
             y + (oy + sy * vy) / 16,
-            z + (oz + sz * vz) / 16,
-            face.normal,
+            z + 0.5 + ((ox + sx * vx) / 16 - 0.5) * sine +
+              ((oz + sz * vz) / 16 - 0.5) * cosine,
+            [face.normal[0] * cosine - face.normal[2] * sine, face.normal[1],
+              face.normal[0] * sine + face.normal[2] * cosine],
             atlasUV(tile, ...quadUVs[index]),
           );
         }
@@ -91,14 +96,14 @@ function appendGrassTuft(output, x, y, z, id) {
     for (const triangle of triangles) {
       for (const vertex of triangle) {
         const [u, v] = [[0, 0], [1, 0], [1, 1], [0, 1]][vertex];
-        pushVertex(output, ...corners[vertex], plane.normal, atlasUV(tile, u, v));
+        pushVertex(output, ...corners[vertex], plane.normal, atlasUV(tile, u, v), 2);
       }
     }
     const reverse = [-plane.normal[0], -plane.normal[1], -plane.normal[2]];
     for (const triangle of triangles) {
       for (const vertex of [triangle[0], triangle[2], triangle[1]]) {
         const [u, v] = [[0, 0], [1, 0], [1, 1], [0, 1]][vertex];
-        pushVertex(output, ...corners[vertex], reverse, atlasUV(tile, u, v));
+        pushVertex(output, ...corners[vertex], reverse, atlasUV(tile, u, v), 2);
       }
     }
   }
@@ -106,6 +111,7 @@ function appendGrassTuft(output, x, y, z, id) {
 
 export function buildChunkMesh(chunk, world) {
   const vertices = [];
+  const waterVertices = [];
   const originX = chunk.x * CHUNK_SIZE;
   const originZ = chunk.z * CHUNK_SIZE;
 
@@ -121,9 +127,11 @@ export function buildChunkMesh(chunk, world) {
 
         const info = blockInfo(id);
         if (info.model?.["minecraft:geometry"]?.[0]?.bones) {
-          appendBlockModel(vertices, originX + x, y, originZ + z, info.model);
+          appendBlockModel(vertices, originX + x, y, originZ + z, info.model,
+            info.model_texture ?? null, info.model_rotation ?? 0);
           continue;
         }
+        const output = id === Block.WATER ? waterVertices : vertices;
         for (const face of faces) {
           const neighborId = world.getBlock(
             originX + x + face.neighbor[0],
@@ -133,22 +141,14 @@ export function buildChunkMesh(chunk, world) {
           const neighborInfo = blockInfo(neighborId);
           if (neighborId !== Block.AIR && !(neighborInfo.transparent && neighborId !== id)) continue;
 
-          const tile = textureForFace(info, id, face.tileFace);
-          for (let index = 0; index < face.vertices.length; index += 1) {
-            const [vx, vy, vz] = face.vertices[index];
-            pushVertex(
-              vertices,
-              originX + x + vx,
-              y + vy,
-              originZ + z + vz,
-              face.normal,
-              atlasUV(tile, ...quadUVs[index]),
-            );
-          }
+          appendCubeFace(output, [originX + x, y, originZ + z], id, face);
         }
       }
     }
   }
 
-  return new Float32Array(vertices);
+  return {
+    opaque: new Float32Array(vertices),
+    water: new Float32Array(waterVertices),
+  };
 }

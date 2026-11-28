@@ -1,0 +1,16 @@
+{
+  "format_version": "avacraft:1",
+  "identifier": "avacraft:bird",
+  "name": "bird",
+  "category": "passive",
+  "model": "bird",
+  "animation": "bird",
+  "attributes": { "health": 6, "speed": 1.8, "detection_range": 9, "can_fly": true },
+  "ai": { "type": "wander", "think_interval": [1.2, 3.2], "flee_from_player": true, "flee_speed_multiplier": 1.8 },
+  "sounds": { "ambient": "chirp", "hurt": "chirp", "death": "chirp" },
+  "drops": [
+    { "item": "feather", "count": [1, 3] },
+    { "item": "egg", "count": [0, 1] }
+  ],
+  "spawn": { "initial_count": 2, "radius": [8, 18], "max_per_world": 8 }
+}

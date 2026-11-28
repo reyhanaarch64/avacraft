@@ -83,8 +83,9 @@ export class Chunk {
         const detail = fractalNoise(worldX, worldZ, this.seed ^ 0x68bc21eb, 0.035);
         const ridgeNoise = fractalNoise(worldX, worldZ, this.seed ^ 0x02e5be93, 0.012);
         const ridge = 1 - Math.abs(ridgeNoise);
-        const baseHeight = Math.max(5, Math.min(58,
-          Math.round(30 + continental * 14 + detail * 4 + ridge * 10)));
+        const cliffLift = ridgeNoise > 0.58 ? (ridgeNoise - 0.58) * 25 : 0;
+        const baseHeight = Math.max(5, Math.min(62,
+          Math.round(30 + continental * 14 + detail * 4 + ridge * 10 + cliffLift)));
         const riverNoise = Math.abs(fractalNoise(worldX, worldZ, this.seed ^ 0x7f4a7c15, 0.008));
         const river = riverNoise < 0.12 ? 1 - riverNoise / 0.12 : 0;
         const riverbed = SEA_LEVEL - 3 + Math.round(detail * 1.5);
@@ -93,7 +94,7 @@ export class Chunk {
         ));
         const temperature = fractalNoise(worldX, worldZ, this.seed ^ 0x3c6ef372, 0.003);
         const moisture = fractalNoise(worldX, worldZ, this.seed ^ 0x9e3779b9, 0.0045);
-        const biome = this.#biome(height, temperature, moisture);
+        const biome = this.#biome(height, temperature, moisture, ridgeNoise);
         const soilDepth = 2 + Math.floor((hash2(worldX, worldZ, this.seed) + 1) * 1.5);
 
         for (let y = 0; y <= height; y += 1) {
@@ -118,11 +119,14 @@ export class Chunk {
 
         const treeChance = hash2(worldX, worldZ, this.seed ^ 0x51ed270b);
         if (height > SEA_LEVEL + 1 && height < 53 &&
-            ((biome === "forest" && treeChance > 0.68) ||
-             (biome === "taiga" && treeChance > 0.76) ||
-             (biome === "plains" && treeChance > 0.94))) {
+            ((biome === "forest" && treeChance > 0.83) ||
+             (biome === "jungle" && treeChance > 0.79) ||
+             (biome === "taiga" && treeChance > 0.86) ||
+             (biome === "savanna" && treeChance > 0.93) ||
+             (biome === "plains" && treeChance > 0.975))) {
           this.#growTree(x, height, z, biome, treeChance);
-        } else if (biome === "plains" || biome === "forest") {
+        } else if (biome === "plains" || biome === "forest" || biome === "meadow" ||
+            biome === "savanna" || biome === "jungle") {
           const grassChance = hash2(worldX, worldZ, this.seed ^ 0x165667b1);
           if (grassChance > 0.38 && this.get(x, height + 1, z) === Block.AIR) {
             this.set(x, height + 1, z, Block.TALL_GRASS);
@@ -132,17 +136,23 @@ export class Chunk {
     }
   }
 
-  #biome(height, temperature, moisture) {
-    if (height > 49) return "alpine";
+  #biome(height, temperature, moisture, ridgeNoise) {
+    if (height > 53) return "alpine";
+    if (ridgeNoise > 0.79 && height > SEA_LEVEL + 14) return "cliffs";
     if (temperature < -0.3) return moisture > 0.15 ? "taiga" : "snow";
     if (temperature > 0.28 && moisture < -0.12) return "desert";
+    if (temperature > 0.28 && moisture < 0.18) return "savanna";
+    if (temperature > -0.05 && moisture > 0.58) return "jungle";
     if (moisture > 0.2) return "forest";
+    if (moisture < -0.52 && height > SEA_LEVEL + 5) return "rocky";
+    if (height > SEA_LEVEL + 8 && moisture > -0.05) return "meadow";
     return "plains";
   }
 
   #surfaceBlock(biome, height) {
     if (biome === "desert" || height < SEA_LEVEL + 2) return Block.SAND;
     if (biome === "snow" || biome === "alpine") return Block.SNOW;
+    if (biome === "rocky" || biome === "cliffs") return Block.STONE;
     return Block.GRASS;
   }
 
@@ -169,10 +179,14 @@ export class Chunk {
 
   #growTree(x, ground, z, biome, treeChance) {
     const isSpruce = biome === "taiga";
-    const isBirch = !isSpruce && treeChance < 0.82;
-    const log = isSpruce ? Block.SPRUCE_LOG : isBirch ? Block.BIRCH_LOG : Block.OAK_LOG;
-    const leaves = isSpruce ? Block.SPRUCE_LEAVES : isBirch ? Block.BIRCH_LEAVES : Block.OAK_LEAVES;
-    const trunkHeight = isSpruce ? 7 : 5 + Math.floor((treeChance + 1) * 1.2);
+    const isAcacia = biome === "savanna";
+    const isJungle = biome === "jungle";
+    const isBirch = !isSpruce && !isAcacia && !isJungle && treeChance < 0.82;
+    const log = isSpruce ? Block.SPRUCE_LOG : isBirch ? Block.BIRCH_LOG :
+      isAcacia ? Block.ACACIA_LOG : isJungle ? Block.JUNGLE_LOG : Block.OAK_LOG;
+    const leaves = isSpruce ? Block.SPRUCE_LEAVES : isBirch ? Block.BIRCH_LEAVES :
+      isAcacia ? Block.ACACIA_LEAVES : isJungle ? Block.JUNGLE_LEAVES : Block.OAK_LEAVES;
+    const trunkHeight = isSpruce ? 7 : isJungle ? 8 : 5 + Math.floor((treeChance + 1) * 1.2);
     for (let y = ground + 1; y <= ground + trunkHeight; y += 1) this.set(x, y, z, log);
 
     if (isSpruce) {
@@ -190,8 +204,31 @@ export class Chunk {
     }
 
     const crownY = ground + trunkHeight - 1;
+    if (isAcacia) {
+      for (let dx = -2; dx <= 2; dx += 1) {
+        for (let dz = -2; dz <= 2; dz += 1) {
+          if (Math.abs(dx) + Math.abs(dz) > 3) continue;
+          if (this.get(x + dx, crownY + 1, z + dz) === Block.AIR) {
+            this.set(x + dx, crownY + 1, z + dz, leaves);
+          }
+        }
+      }
+      for (const [dx, dz] of [[-1, 0], [1, 0]]) {
+        for (let step = 1; step <= 2; step += 1) {
+          this.set(x + dx * step, crownY - step, z + dz * step, log);
+          for (let ox = -1; ox <= 1; ox += 1) {
+            for (let oz = -1; oz <= 1; oz += 1) {
+              if (this.get(x + dx * step + ox, crownY - step + 1, z + dz * step + oz) === Block.AIR) {
+                this.set(x + dx * step + ox, crownY - step + 1, z + dz * step + oz, leaves);
+              }
+            }
+          }
+        }
+      }
+      return;
+    }
     for (let dy = -2; dy <= 2; dy += 1) {
-      const radius = dy === 2 ? 1 : 2;
+      const radius = isJungle ? (dy === 2 ? 2 : 3) : (dy === 2 ? 1 : 2);
       for (let dx = -radius; dx <= radius; dx += 1) {
         for (let dz = -radius; dz <= radius; dz += 1) {
           const irregular = hash2(x + dx + this.x * 23, z + dz + this.z * 41, this.seed);

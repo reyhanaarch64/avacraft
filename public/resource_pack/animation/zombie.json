@@ -15,6 +15,15 @@
         "right_arm": { "rotation": { "axis": "x", "amplitude": 0.42, "frequency": 6.5, "phase": 0 } }
       }
     },
+    "jump": {
+      "bones": {
+        "body": { "rotation": { "axis": "x", "amplitude": 0.12, "frequency": 2, "phase": 0 } },
+        "left_arm": { "rotation": { "axis": "x", "amplitude": 0.9, "frequency": 2, "phase": 0 } },
+        "right_arm": { "rotation": { "axis": "x", "amplitude": 0.9, "frequency": 2, "phase": 0 } },
+        "left_leg": { "rotation": { "axis": "x", "amplitude": 0.5, "frequency": 2, "phase": 3.14 } },
+        "right_leg": { "rotation": { "axis": "x", "amplitude": 0.5, "frequency": 2, "phase": 0 } }
+      }
+    },
     "attack": {
       "bones": {
         "left_arm": { "rotation": { "axis": "x", "amplitude": 1.1, "frequency": 12, "phase": 0 } },

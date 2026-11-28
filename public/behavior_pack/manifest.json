@@ -1,8 +1,11 @@
 {
   "format_version": "avacraft:1",
   "entities": [
+    "bird",
     "chicken",
+    "cow",
     "snake",
+    "sheep",
     "zombie"
   ]
 }

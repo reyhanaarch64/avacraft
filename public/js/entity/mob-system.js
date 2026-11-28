@@ -50,11 +50,16 @@ export class MobSystem {
       const definition = this.definitions[mob.type].behavior;
       const attributes = definition.attributes;
       const ai = definition.ai;
+      const canFly = attributes.can_fly === true;
+      mob.velocityY ??= 0;
+      mob.isJumping ??= false;
+      mob.cruiseY ??= mob.y;
       const dx = player.position.x - mob.x;
       const dz = player.position.z - mob.z;
       const distance = Math.hypot(dx, dz);
       mob.cooldown = Math.max(0, mob.cooldown - dt);
       mob.animationTime += dt;
+      if (canFly) mob.y = mob.cruiseY + Math.sin(mob.animationTime * 2.4) * 0.18;
       mob.soundTimer -= dt;
       if (mob.soundTimer <= 0) {
         this.onSound(mob.type, "ambient");
@@ -109,17 +114,35 @@ export class MobSystem {
         const nextZ = mob.z + moveZ;
         if (withinLoadedWorld(this.world, nextX, nextZ)) {
           const ground = this.world.highestBlock(Math.floor(nextX), Math.floor(nextZ));
-          if (ground > 0 && Math.abs(ground + 1 - mob.y) <= 1.2 &&
-              this.world.getBlock(Math.floor(nextX), ground + 1, Math.floor(nextZ)) === Block.AIR) {
+          const targetY = ground + 1;
+          const rise = targetY - mob.y;
+          const clear = ground > 0 &&
+            this.world.getBlock(Math.floor(nextX), ground + 1, Math.floor(nextZ)) === Block.AIR &&
+            this.world.getBlock(Math.floor(nextX), ground + 2, Math.floor(nextZ)) === Block.AIR;
+          if (canFly || (clear && rise <= 1.15 && rise >= -2.25)) {
             mob.x = nextX;
             mob.z = nextZ;
-            mob.y = ground + 1;
+            if (!canFly && rise > 0.18 && !mob.isJumping) {
+              mob.velocityY = Math.sqrt(2 * 18 * (attributes.jump_height ?? 1));
+              mob.isJumping = true;
+            }
             mob.moveAmount = speed;
           } else {
             mob.state = "idle";
           }
         } else {
           mob.state = "idle";
+        }
+      }
+      if (!canFly) {
+        mob.velocityY -= 18 * dt;
+        mob.y += mob.velocityY * dt;
+        const ground = this.world.highestBlock(Math.floor(mob.x), Math.floor(mob.z));
+        const floor = ground + 1;
+        if (ground > 0 && mob.y <= floor && mob.velocityY <= 0) {
+          mob.y = floor;
+          mob.velocityY = 0;
+          mob.isJumping = false;
         }
       }
     }
@@ -188,7 +211,7 @@ export class MobSystem {
           this.mobs.push({
             type,
             x: Math.floor(x) + 0.5,
-            y: ground + 1,
+            y: ground + 1 + (behavior.attributes.can_fly === true ? 1.7 : 0),
             z: Math.floor(z) + 0.5,
             health: behavior.attributes.health,
             direction: angle + Math.PI,
@@ -197,6 +220,9 @@ export class MobSystem {
             animationTime: Math.random() * 5,
             state: "idle",
             moveAmount: 0,
+            velocityY: 0,
+            isJumping: false,
+            cruiseY: ground + 1 + (behavior.attributes.can_fly === true ? 1.7 : 0),
             soundTimer: randomBetween([5, 15]),
           });
           break;

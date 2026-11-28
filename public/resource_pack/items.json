@@ -1,10 +1,10 @@
 {
   "format_version": "avacraft:1",
   "items": {
-    "raw_chicken": { "name": "raw chicken", "food": 2, "icon_tile": 50 },
-    "cooked_chicken": { "name": "cooked chicken", "food": 6, "icon_tile": 50 },
-    "snake_meat": { "name": "snake meat", "food": 3, "icon_tile": 51 },
-    "rotten_flesh": { "name": "rotten flesh", "food": 1, "icon_tile": 52 },
+    "raw_chicken": { "name": "raw chicken", "food": 2, "use_duration": 1.6, "use_animation": "eat", "icon_tile": 50 },
+    "cooked_chicken": { "name": "cooked chicken", "food": 6, "use_duration": 1.4, "use_animation": "eat", "icon_tile": 50 },
+    "snake_meat": { "name": "snake meat", "food": 3, "use_duration": 1.8, "use_animation": "eat", "icon_tile": 51 },
+    "rotten_flesh": { "name": "rotten flesh", "food": 1, "use_duration": 1.8, "use_animation": "eat", "icon_tile": 52 },
     "feather": { "name": "feather", "icon_tile": 50 },
     "scale": { "name": "snake scale", "icon_tile": 51 },
     "stick": { "name": "stick", "icon_tile": 42 },
@@ -34,6 +34,11 @@
     "diamond_axe": { "name": "diamond axe", "icon_tile": 15, "max_stack": 1, "tool": { "type": "axe", "speed": 8, "durability": 1561 }, "weapon": { "damage": 7 } },
     "diamond_pickaxe": { "name": "diamond pickaxe", "icon_tile": 15, "max_stack": 1, "tool": { "type": "pickaxe", "speed": 8, "durability": 1561 }, "weapon": { "damage": 5 } },
     "diamond_shovel": { "name": "diamond shovel", "icon_tile": 15, "max_stack": 1, "tool": { "type": "shovel", "speed": 8, "durability": 1561 }, "weapon": { "damage": 5 } },
-    "diamond_sword": { "name": "diamond sword", "icon_tile": 15, "max_stack": 1, "weapon": { "damage": 13, "durability": 1561 } }
+    "diamond_sword": { "name": "diamond sword", "icon_tile": 15, "max_stack": 1, "weapon": { "damage": 13, "durability": 1561 } },
+    "beef": { "name": "raw beef", "food": 3, "use_duration": 1.8, "use_animation": "eat", "icon_tile": 61 },
+    "cooked_beef": { "name": "cooked beef", "food": 8, "use_duration": 1.5, "use_animation": "eat", "icon_tile": 61 },
+    "wool": { "name": "wool", "icon_tile": 62 },
+    "egg": { "name": "egg", "icon_tile": 50 },
+    "water_bottle": { "name": "water bottle", "thirst": 8, "use_duration": 1.5, "use_animation": "drink", "icon_tile": 11, "max_stack": 16 }
   }
 }

@@ -24,6 +24,7 @@ jobs:
         run: |
           node --check server.mjs
           node --check textures/generate-textures.mjs
+          node --check public/service-worker.js
           find public/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
           node --input-type=module -e '
             import { readdir, readFile } from "node:fs/promises";
@@ -37,6 +38,7 @@ jobs:
             }
             await check("public/resource_pack");
             await check("public/behavior_pack");
+            JSON.parse(await readFile("public/manifest.webmanifest", "utf8"));
           '
 
       - name: Smoke test web server

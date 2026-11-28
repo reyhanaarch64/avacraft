@@ -4,6 +4,8 @@
     { "id": "oak_planks", "ingredients": [{ "type": "block", "id": 7, "count": 1 }], "output": { "type": "block", "id": 9, "count": 4 } },
     { "id": "birch_planks", "ingredients": [{ "type": "block", "id": 32, "count": 1 }], "output": { "type": "block", "id": 9, "count": 4 } },
     { "id": "spruce_planks", "ingredients": [{ "type": "block", "id": 34, "count": 1 }], "output": { "type": "block", "id": 9, "count": 4 } },
+    { "id": "acacia_planks", "ingredients": [{ "type": "block", "id": 37, "count": 1 }], "output": { "type": "block", "id": 9, "count": 4 } },
+    { "id": "jungle_planks", "ingredients": [{ "type": "block", "id": 39, "count": 1 }], "output": { "type": "block", "id": 9, "count": 4 } },
     { "id": "sticks", "ingredients": [{ "type": "block", "id": 9, "count": 2 }], "output": { "type": "item", "id": "stick", "count": 4 } },
     { "id": "crafting_table", "ingredients": [{ "type": "block", "id": 9, "count": 4 }], "output": { "type": "block", "id": 20, "count": 1 } },
     { "id": "furnace", "station": "crafting_table", "ingredients": [{ "type": "block", "id": 4, "count": 8 }], "output": { "type": "block", "id": 21, "count": 1 } },
@@ -28,7 +30,14 @@
     { "id": "diamond_pickaxe", "station": "crafting_table", "ingredients": [{ "type": "item", "id": "diamond", "count": 3 }, { "type": "item", "id": "stick", "count": 2 }], "output": { "type": "item", "id": "diamond_pickaxe", "count": 1 } },
     { "id": "diamond_shovel", "station": "crafting_table", "ingredients": [{ "type": "item", "id": "diamond", "count": 1 }, { "type": "item", "id": "stick", "count": 2 }], "output": { "type": "item", "id": "diamond_shovel", "count": 1 } },
     { "id": "diamond_sword", "station": "crafting_table", "ingredients": [{ "type": "item", "id": "diamond", "count": 2 }, { "type": "item", "id": "stick", "count": 1 }], "output": { "type": "item", "id": "diamond_sword", "count": 1 } },
+    { "id": "oak_door", "station": "crafting_table", "ingredients": [{ "type": "block", "id": 9, "count": 6 }], "output": { "type": "block", "id": 41, "count": 3 } },
+    { "id": "birch_door", "station": "crafting_table", "ingredients": [{ "type": "block", "id": 9, "count": 6 }], "output": { "type": "block", "id": 42, "count": 3 } },
+    { "id": "spruce_door", "station": "crafting_table", "ingredients": [{ "type": "block", "id": 9, "count": 6 }], "output": { "type": "block", "id": 43, "count": 3 } },
+    { "id": "acacia_door", "station": "crafting_table", "ingredients": [{ "type": "block", "id": 9, "count": 6 }], "output": { "type": "block", "id": 44, "count": 3 } },
+    { "id": "jungle_door", "station": "crafting_table", "ingredients": [{ "type": "block", "id": 9, "count": 6 }], "output": { "type": "block", "id": 45, "count": 3 } },
+    { "id": "water_bottle", "station": "crafting_table", "ingredients": [{ "type": "block", "id": 17, "count": 1 }, { "type": "block", "id": 25, "count": 1 }], "output": { "type": "item", "id": "water_bottle", "count": 1 } },
     { "id": "cook_chicken", "station": "furnace", "ingredients": [{ "type": "item", "id": "raw_chicken", "count": 1 }, { "type": "item", "id": "coal", "count": 1 }], "output": { "type": "item", "id": "cooked_chicken", "count": 1 } },
+    { "id": "cook_beef", "station": "furnace", "ingredients": [{ "type": "item", "id": "beef", "count": 1 }, { "type": "item", "id": "coal", "count": 1 }], "output": { "type": "item", "id": "cooked_beef", "count": 1 } },
     { "id": "smelt_iron", "station": "furnace", "ingredients": [{ "type": "item", "id": "raw_iron", "count": 1 }, { "type": "item", "id": "coal", "count": 1 }], "output": { "type": "item", "id": "iron_ingot", "count": 1 } },
     { "id": "smelt_gold", "station": "furnace", "ingredients": [{ "type": "item", "id": "raw_gold", "count": 1 }, { "type": "item", "id": "coal", "count": 1 }], "output": { "type": "item", "id": "gold_ingot", "count": 1 } }
   ]

@@ -36,11 +36,20 @@ export class Game {
       this.sounds.play(behavior?.sounds?.[event] ?? behavior?.sounds?.ambient);
     }, worldRecord.mobsSpawned === true);
     this.packs = packs;
-    this.dayTime = 0.45;
+    this.dayTime = Number.isFinite(worldRecord.player?.dayTime)
+      ? ((worldRecord.player.dayTime % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2) : 0.45;
+    this.worldDay = Number.isInteger(worldRecord.player?.worldDay)
+      ? Math.max(1, worldRecord.player.worldDay) : 1;
+    this.useProgress = 0;
+    this.usingItemId = null;
+    this.useConsumed = false;
     this.mineTarget = null;
+    this.targetBlock = null;
     this.mineProgress = 0;
     this.mobAttackCooldown = 0;
+    this.fragments = [];
     this.inventoryFullTimer = 0;
+    this.fluidTimer = 0;
     this.paused = false;
     this.saveTimer = 0;
     this.world.processLoadQueue(1);
@@ -55,23 +64,44 @@ export class Game {
     this.world.processLoadQueue(2);
     if (this.paused) return;
     this.world.updateStreaming(this.player.position);
+    this.fluidTimer += dt;
+    if (this.fluidTimer >= 0.25) {
+      this.fluidTimer %= 0.25;
+      this.world.processFluidTick(10);
+    }
+    this.#updateFragments(dt);
     this.player.update(dt, input, this.world);
     this.mobs.update(dt, this.player);
     this.mobAttackCooldown = Math.max(0, this.mobAttackCooldown - dt);
     this.inventoryFullTimer = Math.max(0, this.inventoryFullTimer - dt);
     const target = this.world.raycast(this.player.position, this.player.getDirection(), 5);
+    this.targetBlock = target ? {
+      ...target,
+      progress: this.mineTarget === `${target.hit.x},${target.hit.y},${target.hit.z}`
+        ? this.mineProgress : 0,
+    } : null;
     const mobTarget = this.mobs.findTarget(
       this.player.position,
       this.player.getDirection(),
       target?.distance ?? 5,
     );
 
-    if (input.mine && mobTarget && this.mobAttackCooldown === 0) {
+    if (input.interact && target) {
+      const door = blockInfo(target.id);
+      if (door.door === true && Number.isInteger(door.door_pair) &&
+          this.world.setBlock(target.hit.x, target.hit.y, target.hit.z, door.door_pair)) {
+        this.hud.showMessage(door.door_open ? "door closed" : "door opened");
+      }
+    }
+
+    if (input.attack && mobTarget && this.mobAttackCooldown === 0) {
       this.mobs.damage(mobTarget.mob, this.player, this.player.getAttackDamage());
       this.mobAttackCooldown = 0.48;
       this.player.damageSelectedTool();
       this.#renderInventory();
-    } else if (input.mine && target && !mobTarget) {
+    }
+
+    if (input.mine && target && !mobTarget) {
       const key = `${target.hit.x},${target.hit.y},${target.hit.z}`;
       if (this.mineTarget !== key) {
         this.mineTarget = key;
@@ -94,6 +124,7 @@ export class Game {
           }
         } else if (this.mineProgress >= 1 &&
             this.world.setBlock(target.hit.x, target.hit.y, target.hit.z, Block.AIR)) {
+          this.#spawnFragments(target.hit, target.id);
           for (const drop of drops) {
             this.player.addResource(drop.type, drop.id, drop.count);
           }
@@ -103,7 +134,7 @@ export class Game {
           this.hud.showMessage(`mined ${blockInfo(target.id).name}`);
         }
       }
-    } else {
+    } else if (!input.mine || mobTarget) {
       this.mineTarget = null;
       this.mineProgress = 0;
     }
@@ -116,17 +147,16 @@ export class Game {
         this.player.removeSelectedBlock();
       } else if (blockId === null) {
         const selected = this.player.getSelectedItem();
-        const selectedSlot = this.player.slots[this.player.selectedSlot];
-        if (selected?.food && selectedSlot && this.player.eatItem(selectedSlot.id)) {
-          this.#renderInventory();
-          this.hud.showMessage(`ate ${selected.name}`);
-        } else {
-          this.hud.showMessage("selected slot can't be placed");
-        }
+        this.hud.showMessage(selected?.food || selected?.thirst
+          ? "hold the food button to eat or drink"
+          : "selected slot can't be placed");
       }
     }
 
+    this.#updateItemUse(dt, input.use);
+    const previousDayTime = this.dayTime;
     this.dayTime = (this.dayTime + dt * 0.035) % (Math.PI * 2);
+    if (this.dayTime < previousDayTime) this.worldDay += 1;
     this.saveTimer += dt;
     if (this.saveTimer >= 5) {
       this.saveTimer = 0;
@@ -135,9 +165,14 @@ export class Game {
   }
 
   save() {
+    const playerState = {
+      ...this.player.serialize(),
+      dayTime: this.dayTime,
+      worldDay: this.worldDay,
+    };
     return this.storage.savePlayer(
       this.worldRecord.id,
-      this.player.serialize(),
+      playerState,
       this.mobs.serialize(),
       this.mobs.spawned,
     )
@@ -170,6 +205,80 @@ export class Game {
       (recipe) => this.canCraft(recipe),
       this.hasStation("crafting_table"),
     );
+  }
+
+  #spawnFragments(position, blockId) {
+    const block = blockInfo(blockId);
+    const tile = block.textures?.side ?? block.texture ?? blockId;
+    for (let index = 0; index < 12; index += 1) {
+      this.fragments.push({
+        x: position.x + Math.random(),
+        y: position.y + Math.random(),
+        z: position.z + Math.random(),
+        vx: (Math.random() - 0.5) * 2.8,
+        vy: 1.2 + Math.random() * 2.4,
+        vz: (Math.random() - 0.5) * 2.8,
+        size: 0.08 + Math.random() * 0.13,
+        tile,
+        life: 0.55 + Math.random() * 0.5,
+      });
+    }
+  }
+
+  #updateItemUse(dt, isUsing) {
+    if (!isUsing) {
+      this.useProgress = 0;
+      this.usingItemId = null;
+      this.useConsumed = false;
+      this.player.useProgress = 0;
+      this.player.useAnimation = null;
+      this.hud.setUseProgress(0);
+      return;
+    }
+    if (this.useConsumed) return;
+    const slot = this.player.slots[this.player.selectedSlot];
+    const item = slot?.type === "item" ? this.packs.items[slot.id] : null;
+    if (!item || (!(item.food > 0) && !(item.thirst > 0))) {
+      this.useProgress = 0;
+      this.player.useProgress = 0;
+      this.player.useAnimation = null;
+      this.hud.setUseProgress(0);
+      return;
+    }
+    if (this.usingItemId !== slot.id) {
+      this.usingItemId = slot.id;
+      this.useProgress = 0;
+    }
+    const duration = Math.max(0.25, item.use_duration ?? 1.6);
+    this.useProgress = Math.min(1, this.useProgress + dt / duration);
+    this.player.useProgress = this.useProgress;
+    this.player.useAnimation = item.use_animation ?? "eat";
+    this.hud.setUseProgress(this.useProgress);
+    if (this.useProgress < 1) return;
+    if (this.player.eatItem(slot.id)) {
+      this.sounds.play(item.use_sound ?? "eat");
+      this.hud.showMessage(item.thirst > 0 ? `drank ${item.name}` : `ate ${item.name}`);
+      this.#renderInventory();
+    }
+    this.useConsumed = true;
+    this.usingItemId = null;
+    this.useProgress = 0;
+    this.player.useProgress = 0;
+    this.player.useAnimation = null;
+    this.hud.setUseProgress(0);
+  }
+
+  #updateFragments(dt) {
+    for (const fragment of this.fragments) {
+      fragment.life -= dt;
+      fragment.vy -= 7.5 * dt;
+      fragment.x += fragment.vx * dt;
+      fragment.y += fragment.vy * dt;
+      fragment.z += fragment.vz * dt;
+      fragment.vx *= 1 - dt * 1.2;
+      fragment.vz *= 1 - dt * 1.2;
+    }
+    this.fragments = this.fragments.filter((fragment) => fragment.life > 0);
   }
 
   #hasStation(station) {
