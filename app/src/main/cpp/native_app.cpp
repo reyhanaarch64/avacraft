@@ -1,6 +1,7 @@
 #include <android_native_app_glue.h>
 
 #include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <android/log.h>
 
@@ -162,8 +163,6 @@ int32_t handle_input_event(android_app* app, AInputEvent* event)
 
 extern "C" void android_main(android_app* app)
 {
-    app_dummy();
-
     AppState state;
     state.game = std::make_unique<avacraft::game::Game>();
     state.renderer = std::make_unique<avacraft::render::Renderer>();
