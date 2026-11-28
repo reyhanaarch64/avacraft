@@ -9,19 +9,6 @@
 namespace avacraft::render {
 namespace {
 
-void multiply(float out[16], const float left[16], const float right[16])
-{
-    for (int column = 0; column < 4; ++column) {
-        for (int row = 0; row < 4; ++row) {
-            float value = 0.0f;
-            for (int k = 0; k < 4; ++k) {
-                value += left[k * 4 + row] * right[column * 4 + k];
-            }
-            out[column * 4 + row] = value;
-        }
-    }
-}
-
 void identity(float matrix[16])
 {
     std::memset(matrix, 0, sizeof(float) * 16);

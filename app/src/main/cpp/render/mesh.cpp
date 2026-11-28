@@ -14,33 +14,6 @@ void add_vertex(std::vector<float>& vertices,
     vertices.insert(vertices.end(), {x, y, z, nx, ny, nz, r, g, b});
 }
 
-MeshBuilder::~MeshBuilder()
-{
-    if (m_mesh.gl_vertex_array != 0) {
-        glDeleteVertexArrays(1, &m_mesh.gl_vertex_array);
-    }
-    if (m_mesh.gl_buffer != 0) {
-        glDeleteBuffers(1, &m_mesh.gl_buffer);
-    }
-}
-
-MeshBuilder::MeshBuilder(MeshBuilder&& other) noexcept
-    : m_mesh(std::move(other.m_mesh))
-{
-    other.m_mesh.gl_buffer = 0;
-    other.m_mesh.gl_vertex_array = 0;
-}
-
-MeshBuilder& MeshBuilder::operator=(MeshBuilder&& other) noexcept
-{
-    if (this != &other) {
-        m_mesh = std::move(other.m_mesh);
-        other.m_mesh.gl_buffer = 0;
-        other.m_mesh.gl_vertex_array = 0;
-    }
-    return *this;
-}
-
 void add_face(std::vector<float>& vertices,
     avacraft::world::BlockId id,
     int x, int y, int z, int face)
@@ -144,6 +117,41 @@ bool visible_neighbor(avacraft::world::BlockId neighbor)
     return def.transparent;
 }
 
+}
+
+
+
+MeshBuilder::~MeshBuilder()
+{
+    if (m_mesh.gl_vertex_array != 0) {
+        glDeleteVertexArrays(1, &m_mesh.gl_vertex_array);
+    }
+    if (m_mesh.gl_buffer != 0) {
+        glDeleteBuffers(1, &m_mesh.gl_buffer);
+    }
+}
+
+MeshBuilder::MeshBuilder(MeshBuilder&& other) noexcept
+    : m_mesh(std::move(other.m_mesh))
+{
+    other.m_mesh.gl_buffer = 0;
+    other.m_mesh.gl_vertex_array = 0;
+}
+
+MeshBuilder& MeshBuilder::operator=(MeshBuilder&& other) noexcept
+{
+    if (this != &other) {
+        if (m_mesh.gl_vertex_array != 0) {
+            glDeleteVertexArrays(1, &m_mesh.gl_vertex_array);
+        }
+        if (m_mesh.gl_buffer != 0) {
+            glDeleteBuffers(1, &m_mesh.gl_buffer);
+        }
+        m_mesh = std::move(other.m_mesh);
+        other.m_mesh.gl_buffer = 0;
+        other.m_mesh.gl_vertex_array = 0;
+    }
+    return *this;
 }
 
 void MeshBuilder::rebuild(avacraft::world::World& world, int chunk_x, int chunk_z)
