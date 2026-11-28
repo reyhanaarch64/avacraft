@@ -45,4 +45,5 @@ android {
 
 dependencies {
     implementation("androidx.games:games-activity:2.0.2")
+    implementation("androidx.core:core:1.13.1")
 }
