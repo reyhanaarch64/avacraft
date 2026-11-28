@@ -11,6 +11,8 @@ permissions:
 jobs:
   assemble:
     runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -23,6 +25,9 @@ jobs:
 
       - name: Install Android build tools
         run: |
+          CMDLINE_TOOLS_VERSION="$(ls "$ANDROID_HOME/cmdline-tools" | sort -V | tail -n 1)"
+          echo "$ANDROID_HOME/cmdline-tools/$CMDLINE_TOOLS_VERSION/bin" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/cmdline-tools/$CMDLINE_TOOLS_VERSION/bin:$PATH"
           yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0" \
             "ndk;26.3.11579264" "cmake;3.22.1"
